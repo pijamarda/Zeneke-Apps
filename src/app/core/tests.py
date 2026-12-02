@@ -351,6 +351,10 @@ class HomePageTests(TestCase):
         self.assertContains(response, 'Necesitas iniciar sesión')
         self.assertContains(response, 'Bienvenido')
         self.assertNotContains(response, 'Hola,')
+        self.assertContains(response, '<h5 class="card-title">Juegos</h5>', html=True)
+        self.assertContains(response, f'href="{reverse("games:index")}"')
+        # Only the Fercoins card carries the sign-in note.
+        self.assertContains(response, 'Necesitas iniciar sesión', count=1)
         self.assertNotContains(response, reverse('core:family'))
 
     def test_kid_sees_cards_and_greeting(self):
@@ -361,6 +365,7 @@ class HomePageTests(TestCase):
         self.assertContains(response, reverse('fercoins:dashboard'))
         self.assertNotContains(response, 'Necesitas iniciar sesión')
         self.assertContains(response, 'Hola, leo')
+        self.assertContains(response, '<h5 class="card-title">Juegos</h5>', html=True)
         self.assertNotContains(response, reverse('core:family'))
 
     def test_parent_sees_family_card(self):

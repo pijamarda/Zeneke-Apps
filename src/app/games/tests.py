@@ -1,0 +1,311 @@
+import datetime
+import os
+import re
+import shutil
+import tempfile
+from pathlib import Path
+
+from django.conf import settings
+from django.test import SimpleTestCase, override_settings
+from django.urls import reverse
+
+from . import library
+
+GAME_HTML = '<!doctype html><title>t</title><script>/* game */</script>'
+
+
+class LibraryFixture(SimpleTestCase):
+    """A temporary content folder with a small, known set of games."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
+        self.root = self.tmp / 'library'
+        self.root.mkdir()
+        override = override_settings(GAMES_LIBRARY_DIR=self.root)
+        override.enable()
+        self.addCleanup(override.disable)
+
+        self.add_game('arkanoid', 'Arkanoid', version=2, rules=20, prompt='Build it.\n1. Rule one.\n')
+        self.add_result('arkanoid', 'anthropic', 'opus-5.5', meta='''
+name = "Opus 5.5"
+date = 2026-12-03
+prompt_version = 2
+outcome = "first-try"
+rules_met = 18
+note = "Great paddle."
+''')
+        self.add_result('arkanoid', 'anthropic', 'sonnet-5.5', meta='''
+name = "Sonnet 5.5"
+prompt_version = 1
+outcome = "with-fixes"
+''')
+        self.add_result('arkanoid', 'openai', 'gpt-x')  # no notes
+        self.add_game('tetris', 'Tetris', version=1, rules=10, prompt='Blocks.\n')
+
+    def add_game(self, slug, name, version, rules, prompt):
+        folder = self.root / slug
+        folder.mkdir()
+        (folder / 'game.toml').write_text(
+            f'name = "{name}"\nprompt_version = {version}\nrules_total = {rules}\n'
+        )
+        (folder / 'prompt.md').write_text(prompt)
+
+    def add_result(self, game, vendor, model, meta=None, html=GAME_HTML):
+        folder = self.root / game / vendor / model
+        folder.mkdir(parents=True)
+        if html is not None:
+            (folder / 'index.html').write_text(html)
+        if meta is not None:
+            (folder / 'meta.toml').write_text(meta)
+        return folder
+
+
+class LibraryLoaderTests(LibraryFixture):
+    def test_lists_games_with_their_results(self):
+        games = library.list_games()
+        self.assertEqual([g.slug for g in games], ['arkanoid', 'tetris'])
+        self.assertEqual(len(games[0].results), 3)
+        self.assertEqual(games[1].results, [])
+
+    def test_groups_results_by_vendor(self):
+        game = library.get_game('arkanoid')
+        groups = game.vendors()
+        self.assertEqual([(g.name, len(g.results)) for g in groups], [('Anthropic', 2), ('OpenAI', 1)])
+
+    def test_meta_fields(self):
+        result = library.get_game('arkanoid').result('anthropic', 'opus-5.5')
+        self.assertEqual(result.name, 'Opus 5.5')
+        self.assertEqual(result.date, datetime.date(2026, 12, 3))
+        self.assertEqual(result.prompt_version, 2)
+        self.assertEqual(result.outcome_label, 'A la primera')
+        self.assertEqual(result.rules_met, 18)
+        self.assertEqual(result.note, 'Great paddle.')
+        self.assertFalse(result.old_prompt)
+
+    def test_old_prompt_flag(self):
+        result = library.get_game('arkanoid').result('anthropic', 'sonnet-5.5')
+        self.assertTrue(result.old_prompt)
+
+    def test_missing_meta_falls_back_to_folder_name(self):
+        result = library.get_game('arkanoid').result('openai', 'gpt-x')
+        self.assertEqual(result.name, 'gpt-x')
+        self.assertIsNone(result.date)
+        self.assertEqual(result.outcome, library.UNKNOWN_OUTCOME)
+        self.assertFalse(result.old_prompt)
+
+    def test_malformed_meta_is_logged_and_ignored(self):
+        self.add_result('tetris', 'google', 'gem', meta='name = "unterminated\n')
+        with self.assertLogs('games.library', level='WARNING'):
+            result = library.get_game('tetris').result('google', 'gem')
+        self.assertEqual(result.name, 'gem')
+
+    def test_unknown_outcome(self):
+        self.add_result('tetris', 'google', 'gem', meta='outcome = "amazing"\n')
+        result = library.get_game('tetris').result('google', 'gem')
+        self.assertEqual(result.outcome_label, 'Desconocido')
+
+    def test_folder_without_game_file_is_ignored(self):
+        self.add_result('tetris', 'google', 'empty', meta='name = "Empty"\n', html=None)
+        self.assertIsNone(library.get_game('tetris').result('google', 'empty'))
+
+    def test_hidden_and_non_slug_entries_are_skipped(self):
+        self.add_result('tetris', '.hidden', 'model')
+        self.add_result('tetris', 'Google', 'model')
+        self.assertEqual(library.get_game('tetris').results, [])
+
+    def test_game_needs_prompt_and_info(self):
+        (self.root / 'pong').mkdir()
+        (self.root / 'pong' / 'prompt.md').write_text('Pong.')
+        self.assertIsNone(library.get_game('pong'))
+        self.assertNotIn('pong', [g.slug for g in library.list_games()])
+
+    def test_vendor_display_name_fallback(self):
+        self.assertEqual(library.vendor_name('openai'), 'OpenAI')
+        self.assertEqual(library.vendor_name('some-lab'), 'Some Lab')
+
+
+class LibraryContainmentTests(LibraryFixture):
+    def setUp(self):
+        super().setUp()
+        self.outside = self.tmp / 'outside'
+        self.outside.mkdir()
+        (self.outside / 'index.html').write_text('secret')
+        (self.outside / 'game.toml').write_text('name = "Outside"\n')
+        (self.outside / 'prompt.md').write_text('secret prompt')
+
+    def test_symlinked_result_outside_library_is_ignored(self):
+        os.symlink(self.outside, self.root / 'tetris' / 'evil-vendor', target_is_directory=True)
+        (self.root / 'tetris' / 'linkvendor').mkdir()
+        os.symlink(self.outside, self.root / 'tetris' / 'linkvendor' / 'model', target_is_directory=True)
+        self.assertEqual(library.get_game('tetris').results, [])
+
+    def test_symlinked_game_file_outside_library_is_ignored(self):
+        folder = self.add_result('tetris', 'google', 'gem', html=None)
+        os.symlink(self.outside / 'index.html', folder / 'index.html')
+        self.assertIsNone(library.get_game('tetris').result('google', 'gem'))
+
+    def test_symlinked_game_outside_library_is_ignored(self):
+        os.symlink(self.outside, self.root / 'outside-game', target_is_directory=True)
+        self.assertIsNone(library.get_game('outside-game'))
+        self.assertNotIn('outside-game', [g.slug for g in library.list_games()])
+
+    def test_dotdot_slug_is_rejected(self):
+        self.assertIsNone(library.get_game('..'))
+        self.assertIsNone(library.get_game('../outside'))
+
+
+class GalleryPageTests(LibraryFixture):
+    def test_index_lists_games_with_counts(self):
+        response = self.client.get(reverse('games:index'))
+        self.assertContains(response, reverse('games:game', args=['arkanoid']))
+        self.assertContains(response, '3 resultados')
+        self.assertContains(response, '0 resultados')
+
+    def test_game_page_shows_prompt_verbatim_and_version(self):
+        response = self.client.get(reverse('games:game', args=['arkanoid']))
+        self.assertContains(response, 'Build it.\n1. Rule one.\n')
+        self.assertContains(response, 'v2')
+
+    def test_game_page_groups_results_by_vendor(self):
+        response = self.client.get(reverse('games:game', args=['arkanoid']))
+        content = response.content.decode()
+        self.assertContains(response, reverse('games:vendor', args=['arkanoid', 'anthropic']))
+        self.assertContains(response, reverse('games:vendor', args=['arkanoid', 'openai']))
+        self.assertLess(content.index('Opus 5.5'), content.index('gpt-x'))
+        self.assertContains(response, reverse('games:result', args=['arkanoid', 'anthropic', 'opus-5.5']))
+        self.assertContains(response, 'A la primera')
+        self.assertContains(response, '18/20 reglas')
+        self.assertContains(response, 'Prompt antiguo (v1)')
+
+    def test_game_without_results(self):
+        response = self.client.get(reverse('games:game', args=['tetris']))
+        self.assertContains(response, 'Blocks.')
+        self.assertContains(response, 'Todavía no hay resultados')
+
+    def test_vendor_page_filters(self):
+        response = self.client.get(reverse('games:vendor', args=['arkanoid', 'anthropic']))
+        self.assertContains(response, 'Opus 5.5')
+        self.assertContains(response, 'Sonnet 5.5')
+        self.assertNotContains(response, 'gpt-x')
+
+    def test_result_page_with_full_notes(self):
+        response = self.client.get(reverse('games:result', args=['arkanoid', 'anthropic', 'opus-5.5']))
+        for text in ['Opus 5.5', 'Anthropic', '2026-12-03', 'v2', 'A la primera', '18/20', 'Great paddle.']:
+            self.assertContains(response, text)
+        self.assertContains(response, reverse('games:play', args=['arkanoid', 'anthropic', 'opus-5.5']))
+
+    def test_result_page_without_notes(self):
+        response = self.client.get(reverse('games:result', args=['arkanoid', 'openai', 'gpt-x']))
+        self.assertContains(response, '<h1 class="h3 fw-bold m-0">gpt-x', status_code=200)
+        self.assertContains(response, 'Desconocido')
+        self.assertNotContains(response, 'Reglas cumplidas')
+
+    def test_result_page_marks_old_prompt(self):
+        response = self.client.get(reverse('games:result', args=['arkanoid', 'anthropic', 'sonnet-5.5']))
+        self.assertContains(response, 'Prompt antiguo')
+
+    def test_result_iframe_is_sandboxed_without_same_origin(self):
+        response = self.client.get(reverse('games:result', args=['arkanoid', 'anthropic', 'opus-5.5']))
+        match = re.search(r'<iframe[^>]*sandbox="([^"]*)"', response.content.decode())
+        self.assertIsNotNone(match)
+        self.assertIn('allow-scripts', match.group(1).split())
+        self.assertNotIn('allow-same-origin', match.group(1))
+
+    def test_breadcrumbs_on_result_page(self):
+        response = self.client.get(reverse('games:result', args=['arkanoid', 'anthropic', 'opus-5.5']))
+        for url in ['/games/', '/games/arkanoid/', '/games/arkanoid/anthropic/']:
+            self.assertContains(response, f'href="{url}"')
+
+    def test_breadcrumbs_on_game_and_vendor_pages(self):
+        game_page = self.client.get('/games/arkanoid/')
+        self.assertContains(game_page, 'class="breadcrumb')
+        self.assertContains(game_page, 'href="/games/"')
+        vendor_page = self.client.get('/games/arkanoid/anthropic/')
+        self.assertContains(vendor_page, 'href="/games/"')
+        self.assertContains(vendor_page, 'href="/games/arkanoid/"')
+
+    def test_every_level_is_public(self):
+        urls = [
+            '/games/', '/games/arkanoid/', '/games/arkanoid/anthropic/',
+            '/games/arkanoid/anthropic/opus-5.5/', '/games/arkanoid/anthropic/opus-5.5/play/',
+        ]
+        for url in urls:
+            with self.subTest(url=url):
+                self.assertEqual(self.client.get(url).status_code, 200)
+
+    def test_encoded_slash_is_just_a_separator(self):
+        # The server decodes %2F before routing, so this is the ordinary result URL.
+        self.assertEqual(self.client.get('/games/arkanoid/anthropic%2Fopus-5.5/').status_code, 200)
+
+    def test_model_slug_with_dot(self):
+        self.add_result('tetris', 'anthropic', 'sonnet-5.5')
+        self.assertEqual(self.client.get('/games/tetris/anthropic/sonnet-5.5/').status_code, 200)
+
+    def test_not_found(self):
+        urls = [
+            '/games/pong/',
+            '/games/arkanoid/google/',
+            '/games/arkanoid/anthropic/missing/',
+            '/games/arkanoid/anthropic/missing/play/',
+            '/games/tetris/anthropic/',
+            '/games/../',
+            '/games/arkanoid/../tetris/',
+            '/games/.hidden/',
+            '/games/arkanoid/.anthropic/',
+            '/games/Arkanoid/',
+            '/games/arkanoid/anthropic/opus-5.5%2F..%2F..%2F/',
+        ]
+        for url in urls:
+            with self.subTest(url=url):
+                self.assertEqual(self.client.get(url).status_code, 404)
+
+
+class SandboxHeaderTests(LibraryFixture):
+    def play(self):
+        return self.client.get(reverse('games:play', args=['arkanoid', 'anthropic', 'opus-5.5']))
+
+    def test_raw_file_is_served_as_html(self):
+        response = self.play()
+        self.assertEqual(response.content.decode(), GAME_HTML)
+        self.assertTrue(response['Content-Type'].startswith('text/html'))
+
+    def test_raw_file_csp_sandboxes_without_same_origin(self):
+        csp = self.play()['Content-Security-Policy']
+        self.assertIn('sandbox allow-scripts', csp)
+        self.assertNotIn('allow-same-origin', csp)
+        self.assertIn("connect-src 'none'", csp)
+        self.assertIn("default-src 'none'", csp)
+
+    def test_raw_file_allows_same_origin_framing_only(self):
+        response = self.play()
+        self.assertEqual(response['X-Frame-Options'], 'SAMEORIGIN')
+        self.assertIn("frame-ancestors 'self'", response['Content-Security-Policy'])
+
+    def test_gallery_pages_still_refuse_framing(self):
+        for url in ['/games/', '/games/arkanoid/anthropic/opus-5.5/']:
+            with self.subTest(url=url):
+                response = self.client.get(url)
+                self.assertEqual(response['X-Frame-Options'], 'DENY')
+                self.assertFalse(response.has_header('Content-Security-Policy'))
+
+
+class ShippedLibraryTests(SimpleTestCase):
+    """Checks the real content folder that ships with the app."""
+
+    def test_arkanoid_prompt_v1(self):
+        self.assertEqual(Path(settings.GAMES_LIBRARY_DIR), Path(settings.BASE_DIR) / 'games' / 'library')
+        game = library.get_game('arkanoid')
+        self.assertIsNotNone(game)
+        self.assertIn('arkanoid', [g.slug for g in library.list_games()])
+        self.assertEqual(game.prompt_version, 1)
+        self.assertEqual(game.rules_total, 20)
+        numbers = [int(n) for n in re.findall(r'^(\d+)\. ', game.prompt, flags=re.MULTILINE)]
+        self.assertEqual(numbers, list(range(1, 21)))
+        self.assertIn('ONE self-contained HTML file', game.prompt)
+        self.assertIn('Do not use localStorage', game.prompt)
+
+    def test_arkanoid_page_after_deploy(self):
+        response = self.client.get('/games/arkanoid/')
+        self.assertContains(response, 'v1')
+        self.assertContains(response, '20. Keep the code readable')

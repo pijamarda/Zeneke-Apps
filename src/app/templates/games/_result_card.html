@@ -1,0 +1,18 @@
+<div class="col-12 col-sm-6 col-lg-4">
+    <a href="{% url 'games:result' game.slug result.vendor result.slug %}" class="text-decoration-none">
+        <div class="card h-100 border-secondary-subtle app-card">
+            <div class="card-body">
+                <h5 class="card-title mb-2">{{ result.name }}</h5>
+                <div class="d-flex flex-wrap gap-1">
+                    {% include "games/_outcome.html" %}
+                    {% if result.rules_met is not None %}
+                        <span class="badge text-bg-dark border border-secondary-subtle">{{ result.rules_met }}{% if game.rules_total %}/{{ game.rules_total }}{% endif %} reglas</span>
+                    {% endif %}
+                    {% if result.old_prompt %}
+                        <span class="badge text-bg-secondary">Prompt antiguo (v{{ result.prompt_version }})</span>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </a>
+</div>

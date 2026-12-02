@@ -6,5 +6,6 @@ urlpatterns = [
     path('accounts/', include('allauth.urls')),
     path('bingo/', include('bingo.urls')),
     path('fercoins/', include('fercoins.urls')),
+    path('games/', include('games.urls')),
     path('', include('core.urls')),
 ]

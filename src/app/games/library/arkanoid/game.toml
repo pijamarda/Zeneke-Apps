@@ -1,0 +1,4 @@
+# Game facts. Bump prompt_version whenever prompt.md changes.
+name = "Arkanoid"
+prompt_version = 1
+rules_total = 20

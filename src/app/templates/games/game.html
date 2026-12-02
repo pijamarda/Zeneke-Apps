@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+
+{% block title %}{{ game.name }} — Juegos — Zeneke{% endblock %}
+
+{% block content %}
+{% include "games/_crumbs.html" with current=game.name %}
+<h1 class="display-6 fw-bold mb-4">{{ game.name }}</h1>
+
+<section class="mb-5">
+    <div class="d-flex align-items-center gap-2 mb-2">
+        <h2 class="h5 m-0">Prompt</h2>
+        {% if game.prompt_version %}<span class="badge text-bg-secondary">v{{ game.prompt_version }}</span>{% endif %}
+        <button type="button" class="btn btn-outline-light btn-sm ms-auto" id="copy-prompt">
+            <i class="bi bi-clipboard me-1"></i><span>Copiar prompt</span>
+        </button>
+    </div>
+    <pre class="game-prompt border border-secondary-subtle rounded p-3" id="prompt-text">{{ game.prompt }}</pre>
+</section>
+
+<section>
+    <h2 class="h5 mb-3">Resultados</h2>
+    {% for group in groups %}
+        <h3 class="h6 mt-4 mb-2"><a href="{% url 'games:vendor' game.slug group.slug %}">{{ group.name }}</a></h3>
+        <div class="row g-3">
+            {% for result in group.results %}
+                {% include "games/_result_card.html" %}
+            {% endfor %}
+        </div>
+    {% empty %}
+        <p class="text-secondary">Todavía no hay resultados para este juego.</p>
+    {% endfor %}
+</section>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.getElementById('copy-prompt').addEventListener('click', function () {
+    var label = this.querySelector('span');
+    navigator.clipboard.writeText(document.getElementById('prompt-text').textContent).then(function () {
+        label.textContent = '¡Copiado!';
+        setTimeout(function () { label.textContent = 'Copiar prompt'; }, 2000);
+    });
+});
+</script>
+{% endblock %}

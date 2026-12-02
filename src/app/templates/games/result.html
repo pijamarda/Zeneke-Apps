@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+
+{% block title %}{{ game.name }} · {{ result.name }} — Juegos — Zeneke{% endblock %}
+
+{% block content %}
+{% include "games/_crumbs.html" with current=result.name %}
+<div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+    <h1 class="h3 fw-bold m-0">{{ result.name }} <span class="text-secondary fw-normal">· {{ result.vendor_name }}</span></h1>
+    <a href="{% url 'games:play' game.slug result.vendor result.slug %}" class="btn btn-outline-light btn-sm ms-auto" target="_blank" rel="noopener">
+        <i class="bi bi-arrows-fullscreen me-1"></i>Pantalla completa
+    </a>
+</div>
+
+<iframe class="game-frame mb-4" src="{% url 'games:play' game.slug result.vendor result.slug %}"
+        sandbox="{{ sandbox }}" title="{{ game.name }} por {{ result.name }}"></iframe>
+
+<dl class="row small">
+    <dt class="col-sm-3">Resultado</dt>
+    <dd class="col-sm-9">{% include "games/_outcome.html" %}</dd>
+    {% if result.date %}
+        <dt class="col-sm-3">Fecha</dt>
+        <dd class="col-sm-9">{{ result.date|date:"Y-m-d" }}</dd>
+    {% endif %}
+    {% if result.prompt_version is not None %}
+        <dt class="col-sm-3">Prompt</dt>
+        <dd class="col-sm-9">v{{ result.prompt_version }}{% if result.old_prompt %} <span class="badge text-bg-secondary">Prompt antiguo</span>{% endif %}</dd>
+    {% endif %}
+    {% if result.rules_met is not None %}
+        <dt class="col-sm-3">Reglas cumplidas</dt>
+        <dd class="col-sm-9">{{ result.rules_met }}{% if game.rules_total %}/{{ game.rules_total }}{% endif %}</dd>
+    {% endif %}
+    {% if result.note %}
+        <dt class="col-sm-3">Notas</dt>
+        <dd class="col-sm-9">{{ result.note|linebreaksbr }}</dd>
+    {% endif %}
+</dl>
+{% endblock %}
