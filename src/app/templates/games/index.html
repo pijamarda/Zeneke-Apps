@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+
+{% block title %}Juegos — Zeneke{% endblock %}
+
+{% block content %}
+<h1 class="display-6 fw-bold mb-2">Juegos</h1>
+<p class="text-secondary mb-4">Cómo programan el mismo juego distintas IAs, a la primera y con el mismo prompt.</p>
+
+{% if games %}
+    <div class="row g-3">
+        {% for game in games %}
+            <div class="col-12 col-sm-6 col-md-4">
+                <a href="{% url 'games:game' game.slug %}" class="text-decoration-none">
+                    <div class="card h-100 border-secondary-subtle app-card">
+                        <div class="card-body">
+                            <h5 class="card-title">{{ game.name }}</h5>
+                            <p class="card-text small text-secondary">{{ game.results|length }} resultado{{ game.results|length|pluralize }}</p>
+                        </div>
+                    </div>
+                </a>
+            </div>
+        {% endfor %}
+    </div>
+{% else %}
+    <p>Todavía no hay juegos.</p>
+{% endif %}
+{% endblock %}

@@ -46,3 +46,20 @@ main {
     border: var(--bs-border-width) solid var(--bs-border-color);
     border-radius: var(--bs-border-radius);
 }
+
+/* Games gallery */
+.game-prompt {
+    white-space: pre-wrap;
+    max-height: 24rem;
+    overflow-y: auto;
+    background: var(--bs-tertiary-bg);
+}
+
+.game-frame {
+    display: block;
+    width: min(100%, calc(80vh * 3 / 4));
+    aspect-ratio: 3 / 4;
+    margin: 0 auto;
+    border: 1px solid var(--bs-border-color);
+    background: #000;
+}

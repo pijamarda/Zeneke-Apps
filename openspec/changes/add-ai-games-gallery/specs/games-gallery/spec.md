@@ -25,7 +25,7 @@ Game, vendor and model segments SHALL contain only lowercase letters, digits, do
 - **THEN** the result page is shown
 
 #### Scenario: Traversal attempt
-- **WHEN** a visitor requests a URL whose segment is `..`, starts with a dot, or contains an encoded slash
+- **WHEN** a visitor requests a URL whose segment is `..` or starts with a dot, including when written with encoded slashes (`%2F..%2F`)
 - **THEN** the response is 404
 
 #### Scenario: Unknown game

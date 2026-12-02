@@ -96,6 +96,7 @@ INSTALLED_APPS = [
     'core',
     'bingo',
     'fercoins',
+    'games',
 ]
 
 MIDDLEWARE = [
@@ -192,6 +193,9 @@ STORAGES = {
         else 'whitenoise.storage.CompressedManifestStaticFilesStorage',
     },
 }
+
+# Games: AI one-shot games gallery, read from files in the repository
+GAMES_LIBRARY_DIR = BASE_DIR / 'games' / 'library'
 
 # Bingo: public rooms
 BINGO_ROOM_IDLE_HOURS = 12
