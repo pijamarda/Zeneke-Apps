@@ -94,6 +94,18 @@ Layer 4 is what makes "no peeking" something we can check. If a Claude Code upda
 
 `runner = "claude"` maps to a function that builds the argument list and environment and parses its log into a common result (tool calls, final text, measurements). Adding opencode later means writing another such function. Nothing else changes.
 
+### Checked on Claude Code 2.1.335 (task 2.1)
+
+Checked in a cloud session with Claude Code 2.1.335, signed in:
+
+- The full invocation above is accepted. The init event reports `tools: ["Edit","Read","Write"]`, `mcp_servers: []`, `slash_commands: []`, `skills: []` and `permissionMode: "dontAsk"`.
+- A Write to `./index.html` goes through under `dontAsk`. The agent reports the path as absolute inside the temp folder, which the audit accepts.
+- A Read of `/etc/hostname` is refused with "outside ...; --restricted confines the file tools to the working directory". The `tool_use` still appears in the log, so the audit sees the attempt.
+- `--restricted` on its own already stops `CLAUDE.md` loading, from the working folder, a parent folder and `~/.claude/`. Without it, a parent `CLAUDE.md` and a user `CLAUDE.md` were both read. `CLAUDE_CODE_DISABLE_CLAUDE_MDS=1` is kept as a second guard.
+- The `result` event carries `duration_api_ms`, `num_turns`, `total_cost_usd`, `usage.output_tokens` and `modelUsage`, as parsed.
+- An end-to-end run of the command with Haiku 5.5 on a tiny test prompt saved `index.html` and `meta.toml` and removed the temp folder.
+- The audit needs one refinement: a run with no init event (for example one that failed or timed out before starting) is not called contaminated just for that, but a run with no init event is never saved.
+
 ## Risks / Trade-offs
 
 - [Undocumented env vars or flags change in a Claude Code update] → Task 2.1 checks each one on the installed version, and the audit rejects runs if isolation silently weakens. `runner_version` is saved with every result.

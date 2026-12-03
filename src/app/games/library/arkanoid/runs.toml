@@ -1,0 +1,85 @@
+# Models that `python manage.py run_game_models arkanoid` runs.
+# See ../README.md. Non-Fable ids answered a test call on 2026-12-03 (Fable ids not test-run: they bill credits).
+# Every field of [defaults] can be overridden in a [[run]].
+
+[defaults]
+runner = "claude"          # CLI that runs the model
+vendor = "anthropic"       # results go to arkanoid/<vendor>/<slug>/
+max_output_tokens = 64000  # same output cap for every run, for fair numbers
+timeout_minutes = 45       # a run that takes longer is stopped and fails
+
+# Batch b1: the current models
+[[run]]
+model = "claude-sonnet-5-5"
+slug = "sonnet-5.5"
+name = "Sonnet 5.5"
+batch = "b1"
+
+[[run]]
+model = "claude-opus-5-5"
+slug = "opus-5.5"
+name = "Opus 5.5"
+batch = "b1"
+
+[[run]]
+model = "claude-haiku-5-5"
+slug = "haiku-5.5"
+name = "Haiku 5.5"
+batch = "b1"
+
+# Batch b2
+[[run]]
+model = "claude-sonnet-5"
+slug = "sonnet-5"
+name = "Sonnet 5"
+batch = "b2"
+
+[[run]]
+model = "claude-opus-5"
+slug = "opus-5"
+name = "Opus 5"
+batch = "b2"
+
+[[run]]
+model = "claude-opus-4-8"
+slug = "opus-4.8"
+name = "Opus 4.8"
+batch = "b2"
+
+# Batch b3: older models
+[[run]]
+model = "claude-sonnet-4-6"
+slug = "sonnet-4.6"
+name = "Sonnet 4.6"
+batch = "b3"
+
+[[run]]
+model = "claude-opus-4-6"
+slug = "opus-4.6"
+name = "Opus 4.6"
+batch = "b3"
+
+[[run]]
+model = "claude-opus-4-7"
+slug = "opus-4.7"
+name = "Opus 4.7"
+batch = "b3"
+
+# Batch fable: these bill usage credits on top of the plan
+[[run]]
+model = "claude-fable-5"
+slug = "fable-5"
+name = "Fable 5"
+batch = "fable"
+
+[[run]]
+model = "claude-fable-5-1"
+slug = "fable-5.1"
+name = "Fable 5.1"
+batch = "fable"
+
+[[run]]
+model = "claude-fable-5-2"
+slug = "fable-5.2"
+name = "Fable 5.2"
+batch = "fable"

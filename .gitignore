@@ -43,3 +43,6 @@ Thumbs.db
 # Deploy (VPS)
 backups/
 .deploy.lock
+
+# Game run logs (run_game_models)
+src/app/games/run-logs/
