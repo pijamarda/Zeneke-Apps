@@ -44,6 +44,50 @@ Folder names may only use lowercase letters, digits, dots and hyphens, and must 
 
 5. Commit and push. If you had to fix the game by hand, commit the fixed file and use `outcome = "with-fixes"`.
 
+## Generate results with the command
+
+Instead of pasting the prompt by hand, `run_game_models` can run it against a list of models and save each result in the layout above. It runs on your own machine, with [Claude Code](https://code.claude.com) installed and signed in (your subscription is used, no API key needed).
+
+List the models in `<game>/runs.toml`, next to `prompt.md`. `[defaults]` applies to every run, and a `[[run]]` can override any of it:
+
+```toml
+[defaults]
+runner = "claude"          # only "claude" for now
+vendor = "anthropic"       # results go to <game>/<vendor>/<slug>/
+max_output_tokens = 64000  # same output cap for every run
+timeout_minutes = 45       # longer runs are stopped and fail
+
+[[run]]
+model = "claude-sonnet-5-5"  # passed to claude --model
+slug = "sonnet-5.5"          # folder name
+name = "Sonnet 5.5"          # shown on the site
+batch = "b1"                 # optional label for --batch
+```
+
+From `src/app`:
+
+```
+uv run --project .. python manage.py run_game_models arkanoid --list
+uv run --project .. python manage.py run_game_models arkanoid --batch b1
+uv run --project .. python manage.py run_game_models arkanoid --only opus-5.5 --only sonnet-5.5
+uv run --project .. python manage.py run_game_models arkanoid --only opus-5.5 --force
+```
+
+- `--list` shows what would run and stops.
+- A model that already has an `index.html` is skipped, so running the same command again finishes an interrupted batch. `--force` runs it again. The old result is only replaced if the new run succeeds, and the new `meta.toml` starts without your `outcome`, `rules_met` and `note`.
+- The batch stops at the first runner error (usage limit, sign-in, unknown model) or timeout.
+
+What each run does:
+
+1. Creates an empty temp folder outside the repository and starts `claude -p` there, with the prompt sent as is.
+2. The agent can only Read, Write and Edit files inside that folder (`--restricted`). It has no shell, search, web or MCP tools, and your settings, `CLAUDE.md` files, memory, plugins and skills are not loaded.
+3. Afterwards, every tool call in the run's log is checked. If the agent tried to touch any path outside its folder, even if it was refused, the run is reported as **contaminated**, nothing is saved, and its folder is kept for you to look at.
+4. Otherwise it copies `index.html` into `<game>/<vendor>/<slug>/` and writes `meta.toml` with the run's measurements: `api_seconds`, `output_tokens`, `turns`, `cost_usd`, the requested and served model, the Claude Code version and the limits used. If the agent replied with the HTML instead of writing the file, the HTML is taken from the reply and `delivery = "reply"` is recorded.
+
+Each run's full log goes to `src/app/games/run-logs/<game>/`, which git ignores.
+
+After a batch, play each new game, add `outcome`, `rules_met` and `note` to its `meta.toml`, and commit.
+
 ## Change a prompt
 
 Edit `prompt.md` and bump `prompt_version` in `game.toml` in the same commit. Results made with an older version stay listed, marked "Prompt antiguo". Older prompt texts live in git history.
