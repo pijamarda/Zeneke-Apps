@@ -1,0 +1,7 @@
+name = "Opus 4.7"
+date = 2026-12-02
+prompt_version = 1
+outcome = "first-try"
+duration_seconds = 422         # 7m 2s, includes publishing the artifact
+output_tokens = 43500
+note = "Published as a claude.ai artifact instead of a file; numbers include that."

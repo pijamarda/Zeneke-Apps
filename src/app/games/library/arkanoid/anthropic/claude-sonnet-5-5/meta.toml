@@ -1,0 +1,7 @@
+name = "Sonnet 5.5"
+date = 2026-12-03
+prompt_version = 1
+outcome = "first-try"          # change if you had to ask for a fix
+duration_seconds = 117         # model time from /cost (1m 57s)
+output_tokens = 18100          # /cost showed 18.1k
+note = "Wrote ~607 lines in a single pass, no self-testing."

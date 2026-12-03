@@ -1,0 +1,7 @@
+name = "Opus 4.6"
+date = 2026-12-02
+prompt_version = 1
+outcome = "first-try"          # change if you had to ask for a fix
+duration_seconds = 1187        # model time from /cost (19m 47s)
+output_tokens = 72800          # /cost showed 72.8k
+note = "Hit the 32k output cap twice (auto-continued); ~589 lines of code."

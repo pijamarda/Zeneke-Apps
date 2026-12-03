@@ -1,0 +1,8 @@
+name = "Opus 5"
+date = 2026-12-02
+prompt_version = 1
+outcome = "TBD"
+rules_met = 20
+note = "TBD"
+duration_seconds = 171         # model time from /cost (2m 51s)
+output_tokens = 11400        
