@@ -46,9 +46,15 @@ class Command(BaseCommand):
 
         if list:
             for run in runs:
-                state = 'has result' if run.has_result(game_dir) else 'to run'
+                failure = run.failure_record(game_dir)
+                if run.has_game(game_dir):
+                    state = 'has result'
+                elif failure:
+                    state = f'broken ({failure})'
+                else:
+                    state = 'to run'
                 if force and run.has_result(game_dir):
-                    state = 'has result, will rerun'
+                    state += ', will rerun'
                 self.stdout.write(f'{run.label:30} {run.model:28} {run.batch or "-":6} {state}')
             return
 
@@ -61,7 +67,8 @@ class Command(BaseCommand):
                 outcomes.append(runner.Outcome(run, 'not run'))
                 continue
             if run.has_result(game_dir) and not force:
-                outcomes.append(runner.Outcome(run, runner.SKIPPED, 'already has a result'))
+                why = 'already has a result' if run.has_game(game_dir) else 'already recorded as broken'
+                outcomes.append(runner.Outcome(run, runner.SKIPPED, why))
                 continue
             executable = executables[run.runner]
             if run.runner not in versions:
@@ -82,9 +89,10 @@ class Command(BaseCommand):
             stopped = outcome.stop_batch
 
         self.print_summary(outcomes, stopped)
+        # A model that failed on its own (broken) is a result, not an error.
         failed = [o for o in outcomes if o.status in (runner.FAILED, runner.CONTAMINATED)]
         if failed:
-            raise CommandError(f'{len(failed)} run(s) did not produce a result')
+            raise CommandError(f'{len(failed)} run(s) failed for a reason other than the model')
 
     def load_game(self, slug):
         if not library.is_slug(slug):
@@ -111,6 +119,15 @@ class Command(BaseCommand):
             line = f'  {o.status:12} {o.run.label}'
             if o.status == runner.SAVED:
                 line += f'  {o.stats.get("api_seconds")}s API, {o.stats.get("output_tokens")} output tokens'
+            elif o.status == runner.SKIPPED:
+                line += f'  {o.message}'
+            elif o.status == runner.BROKEN:
+                line += (f'  {o.message}; {o.stats.get("api_seconds")}s API, '
+                         f'{o.stats.get("output_tokens")} output tokens')
+                if o.recorded:
+                    line += '; recorded in meta.toml'
+                if o.log_path:
+                    line += f'\n{"":16}log: {o.log_path}'
             elif o.status in (runner.FAILED, runner.CONTAMINATED):
                 line += f'  {o.message}'
                 if o.log_path:
@@ -121,5 +138,5 @@ class Command(BaseCommand):
         if stopped:
             self.stdout.write(
                 'The batch stopped early. Fix the cause and run the same command again: '
-                'models that already have a result are skipped.'
+                'models that already have a result, or a recorded failure, are skipped.'
             )

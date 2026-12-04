@@ -1,0 +1,101 @@
+# Models that `python manage.py run_game_models pacman` runs.
+# See ../README.md. Every field of [defaults] can be overridden in a [[run]].
+# Folder names (slug) are the full model id, no dots: claude-opus-4-8, not opus-4.8.
+# Models that already have a result (a game or a recorded failure) are skipped,
+# so listing them all is safe.
+# One model family per batch. Always pass --batch: without it, every model
+# with no result runs, Fable included.
+
+[defaults]
+runner = "claude"           # CLI that runs the model
+vendor = "anthropic"        # results go to pacman/<vendor>/<slug>/
+max_output_tokens = 128000  # the models' own maximum, the same for every run
+timeout_minutes = 45        # a run that takes longer is stopped and recorded as broken
+
+
+# Batch b1: Haiku
+[[run]]
+model = "claude-haiku-5-5"
+slug = "claude-haiku-5-5"
+name = "Haiku 5.5"
+batch = "b1"
+
+[[run]]
+model = "claude-haiku-4-5"
+slug = "claude-haiku-4-5"
+name = "Haiku 4.5"
+batch = "b1"
+
+
+# Batch b2: Sonnet
+[[run]]
+model = "claude-sonnet-5-5"
+slug = "claude-sonnet-5-5"
+name = "Sonnet 5.5"
+batch = "b2"
+
+[[run]]
+model = "claude-sonnet-5"
+slug = "claude-sonnet-5"
+name = "Sonnet 5"
+batch = "b2"
+
+[[run]]
+model = "claude-sonnet-4-6"
+slug = "claude-sonnet-4-6"
+name = "Sonnet 4.6"
+batch = "b2"
+
+
+# Batch b3: Opus 4.x
+[[run]]
+model = "claude-opus-4-8"
+slug = "claude-opus-4-8"
+name = "Opus 4.8"
+batch = "b3"
+
+[[run]]
+model = "claude-opus-4-7"
+slug = "claude-opus-4-7"
+name = "Opus 4.7"
+batch = "b3"
+
+[[run]]
+model = "claude-opus-4-6"
+slug = "claude-opus-4-6"
+name = "Opus 4.6"
+batch = "b3"
+
+
+# Batch b4: Opus 5.x
+[[run]]
+model = "claude-opus-5-5"
+slug = "claude-opus-5-5"
+name = "Opus 5.5"
+batch = "b4"
+
+[[run]]
+model = "claude-opus-5"
+slug = "claude-opus-5"
+name = "Opus 5"
+batch = "b4"
+
+
+# Batch fable: these bill usage credits on top of the plan
+[[run]]
+model = "claude-fable-5"
+slug = "claude-fable-5"
+name = "Fable 5"
+batch = "fable"
+
+[[run]]
+model = "claude-fable-5-1"
+slug = "claude-fable-5-1"
+name = "Fable 5.1"
+batch = "fable"
+
+[[run]]
+model = "claude-fable-5-2"
+slug = "claude-fable-5-2"
+name = "Fable 5.2"
+batch = "fable"

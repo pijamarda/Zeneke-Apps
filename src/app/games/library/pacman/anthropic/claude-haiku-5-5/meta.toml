@@ -1,0 +1,15 @@
+# Written by run_game_models. Fill in outcome, rules_met and note after playing it.
+name = "Haiku 5.5"
+date = 2026-12-04
+prompt_version = 1
+runner = "claude"
+runner_version = "2.1.336 (Claude Code)"
+model = "claude-haiku-5-5"
+served_model = "claude-haiku-5-5"
+api_seconds = 404
+output_tokens = 95665
+turns = 2
+cost_usd = 0.14586373
+max_output_tokens = 128000
+timeout_minutes = 45
+delivery = "file"

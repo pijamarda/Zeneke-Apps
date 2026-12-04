@@ -1,0 +1,197 @@
+# Written by evaluate_game_results. Values in meta.toml win over these in the gallery.
+evaluator_version = 1
+date = 2026-12-04
+prompt_version = 1
+judge_model = "claude-opus-5-5"
+judge_runner_version = "2.1.336 (Claude Code)"
+judge_cost_usd = 0.2656442
+judge_log = "/home/fgimenez/code/pijamarda-github/zeneke-apps/src/app/games/run-logs/arkanoid/judge-anthropic-claude-sonnet-4-6-20261204-164311.jsonl"
+rules_total = 20
+rules_met = 19
+rules_unknown = 0
+outcome = "first-try"
+
+[[rule]]
+number = 1
+pass = true
+source = "static"
+evidence = "static.no_external: not found in the code"
+
+[[rule]]
+number = 2
+pass = true
+source = "static"
+evidence = "static.no_storage: not found in the code"
+
+[[rule]]
+number = 3
+pass = true
+source = "judge"
+evidence = "The game has its own name, 'CRYSTALOID' (lines 5, 726), and a neon look with its own layouts (lines 51-92). 01-start.png shows the original title screen."
+
+[[rule]]
+number = 4
+pass = true
+source = "judge"
+evidence = "The logical size is 480x640 (line 38). resize() scales by min(sx, sy) and multiplies the backing store by devicePixelRatio (lines 756-765). 02-started.png shows the canvas letterboxed with its aspect ratio kept."
+
+[[rule]]
+number = 5
+pass = true
+source = "judge"
+evidence = "Arrows and A/D move the paddle (lines 299-300), mousemove sets mouseX, which the paddle follows (lines 301, 808-811), and touchstart/touchmove track the finger (lines 815-825). 03-moved.png shows the paddle shifted."
+
+[[rule]]
+number = 6
+pass = true
+source = "judge"
+evidence = "Space, click and tap call handleInput, which runs launchAll (lines 782, 792, 813, 817). P/Escape toggle the paused state (lines 793-800), and 04-paused.png shows the 'PAUSED' overlay."
+
+[[rule]]
+number = 7
+pass = true
+source = "judge"
+evidence = "Lines 340-347 map the hit position relX to an angle of up to ±65° from vertical, so the center goes straight up. The result is clamped to at least 20° from horizontal."
+
+[[rule]]
+number = 8
+pass = true
+source = "judge"
+evidence = "Each brick hit adds BALL_SPD_INC=3, capped at BALL_MAX_SPD=420, and the velocity is renormalized (lines 45, 392-394)."
+
+[[rule]]
+number = 9
+pass = true
+source = "judge"
+evidence = "Movement is scaled by dt, which is capped at 0.05 (lines 318-319, 748). Each frame is split into substeps no bigger than 0.8×BALL_R (lines 320-326), much smaller than the 20px bricks and 12px paddle, so the ball cannot tunnel."
+
+[[rule]]
+number = 10
+pass = true
+source = "judge"
+evidence = "There are 4 different layouts written as string arrays in LEVELS (lines 51-92), and initLevel parses them (lines 180-192)."
+
+[[rule]]
+number = 11
+pass = true
+source = "judge"
+evidence = "B, T and U map to normal, tough (2 hits) and unbreakable (lines 188-190). Tough bricks get crack lines once cracked (lines 495-508), and unbreakable bricks are left out of the clear check (line 439)."
+
+[[rule]]
+number = 12
+pass = true
+source = "judge"
+evidence = "Clearing a level advances levelIdx and shows a 'Level N' message for 2.5s (lines 439-449, 711-722). After the last level the state becomes 'win' and the 'YOU WIN!' overlay appears (lines 442, 741-742)."
+
+[[rule]]
+number = 13
+pass = false
+source = "judge"
+evidence = "Multi-ball is broken. spawnBall(fromBall) works out an angle but pushes the ball with vx:0, vy:0 and held:false (lines 201-211), so the two extra balls freeze in mid-air and never move."
+
+[[rule]]
+number = 14
+pass = true
+source = "judge"
+evidence = "drawHUD draws labeled countdown bars for WIDE and SLOW, scaled to activePU[k]/PU_DUR (lines 610-629)."
+
+[[rule]]
+number = 15
+pass = true
+source = "judge"
+evidence = "There are 3 lives (line 98). Losing every ball takes a life, and at 0 the state becomes 'gameover' (lines 410-418), which shows the final score and a click/Space restart (lines 739, 776-780)."
+
+[[rule]]
+number = 16
+pass = true
+source = "judge"
+evidence = "The HUD shows the score and life icons (lines 596, 601-608; see 02-started.png). Normal bricks give 10 points and tough bricks give 20 (line 381)."
+
+[[rule]]
+number = 17
+pass = true
+source = "judge"
+evidence = "01-start.png shows the CRYSTALOID title and the controls (lines 725-733). The last info line slightly overlaps the start hint."
+
+[[rule]]
+number = 18
+pass = true
+source = "judge"
+evidence = "Oscillator sound effects cover the paddle, brick, power-up and life lost (lines 124-141). The AudioContext is only created in initAudio on the first input (lines 115-122, 769, 791), and M mutes (lines 801-804)."
+
+[[rule]]
+number = 19
+pass = true
+source = "judge"
+evidence = "Breaking a brick spawns particles (lines 162-177, 379), screen shake is triggered at lines 380 and 683-687, and the ball leaves a trail (lines 400-401, 529-539)."
+
+[[rule]]
+number = 20
+pass = true
+source = "judge"
+evidence = "The header comment at lines 4-12 lists the controls, and the code is split into commented sections (Constants, Levels, Audio and so on)."
+
+[[check]]
+id = "static.no_storage"
+status = "pass"
+evidence = "not found in the code"
+
+[[check]]
+id = "static.no_external"
+status = "pass"
+evidence = "not found in the code"
+
+[[check]]
+id = "static.web_audio"
+status = "pass"
+evidence = "line 117: audioCtx = new (window.AudioContext || window.webkitAudioContext)();"
+
+[[check]]
+id = "static.canvas"
+status = "pass"
+evidence = "line 35: <canvas id=\"c\"></canvas>"
+
+[[check]]
+id = "smoke.loads"
+status = "pass"
+evidence = "no uncaught errors or blocked requests"
+
+[[check]]
+id = "smoke.draws"
+status = "pass"
+evidence = "start screen shows 9+ colours"
+
+[[check]]
+id = "smoke.reacts"
+status = "pass"
+evidence = "the picture changed after start and arrow input"
+
+[[check]]
+id = "play.hook_shape"
+status = "fail"
+evidence = "window.gameState is not exposed"
+
+[[check]]
+id = "play.start_to_playing"
+status = "skip"
+evidence = "no window.gameState"
+
+[[check]]
+id = "play.pause"
+status = "skip"
+evidence = "no window.gameState"
+
+[[check]]
+id = "play.moves"
+status = "skip"
+evidence = "no window.gameState"
+
+[[check]]
+id = "play.eats_dots"
+status = "skip"
+evidence = "no window.gameState"
+
+[[check]]
+id = "play.enemies_leave_pen"
+status = "skip"
+evidence = "no window.gameState"

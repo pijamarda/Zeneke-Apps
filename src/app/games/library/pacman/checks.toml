@@ -1,0 +1,15 @@
+# Which automatic checks cover which numbered rule of prompt.md (see games/evaluation.py).
+# Update it in the same commit when the prompt's rule numbers change.
+# A failed check fails its rule; rules no check settles are decided by the AI judge.
+
+[rules]
+"static.no_external" = 1        # one self-contained file, no external resources
+"static.no_storage" = 2         # no localStorage, sessionStorage, cookies or IndexedDB
+"static.canvas" = 4             # draws on a canvas
+"play.moves" = 5                # the hero moves with the arrow keys
+"play.pause" = 7                # P pauses
+"play.eats_dots" = 11           # dots get eaten
+"play.enemies_leave_pen" = 12   # enemies leave the pen
+"play.start_to_playing" = 21    # a start screen comes first
+"static.web_audio" = 22         # Web Audio sound effects
+"play.hook_shape" = 25          # window.gameState in the exact shape asked for

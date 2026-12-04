@@ -48,6 +48,16 @@ SAVE_INSTRUCTION = 'Save the complete game as index.html in the current folder.'
 HTML_DOC_RE = re.compile(r'(?:<!doctype\s+html[^>]*>\s*)?<html\b.*?</html\s*>', re.IGNORECASE | re.DOTALL)
 BARE_DOCTYPE_RE = re.compile(r'<!doctype\s+html\b', re.IGNORECASE)
 
+# Failures that are the model's own doing. Anything else is treated as an
+# infrastructure problem and stops the batch (see classify_failure).
+OUTPUT_LIMIT, TIMEOUT, NO_HTML = 'output_limit', 'timeout', 'no_html'
+FAILURE_LABELS = {
+    OUTPUT_LIMIT: 'used up its output-token limit',
+    TIMEOUT: 'hit the time limit',
+    NO_HTML: 'delivered no HTML',
+}
+OUTPUT_LIMIT_RE = re.compile(r'exceeded the \d+ output token maximum', re.IGNORECASE)
+
 
 class ConfigError(Exception):
     """runs.toml or the game folder is unusable; nothing should run."""
@@ -75,8 +85,15 @@ class RunSpec:
     def result_dir(self, game_dir):
         return Path(game_dir) / self.vendor / self.slug
 
-    def has_result(self, game_dir):
+    def has_game(self, game_dir):
         return (self.result_dir(game_dir) / 'index.html').is_file()
+
+    def failure_record(self, game_dir):
+        """The recorded failure reason when the folder holds a failed run, else None."""
+        return read_failure(self.result_dir(game_dir))
+
+    def has_result(self, game_dir):
+        return self.has_game(game_dir) or self.failure_record(game_dir) is not None
 
 
 def load_runs(game_dir):
@@ -204,19 +221,23 @@ class RunLog:
         return (self.init or {}).get('model')
 
 
-def claude_command(run, executable):
-    """Argument list and extra environment for one claude run (no shell)."""
+def claude_command(run, executable, *, allowed_tools=ALLOWED_TOOLS, system_prompt=SAVE_INSTRUCTION):
+    """Argument list and extra environment for one claude run (no shell).
+
+    The evaluation judge reuses it with allowed_tools=('Read',) and its own
+    system prompt; game runs use the defaults.
+    """
     argv = [
         executable, '-p',
         '--model', run.model,
         '--restricted',
-        '--tools', ','.join(ALLOWED_TOOLS),
-        '--allowedTools', *(f'{tool}(./**)' for tool in ALLOWED_TOOLS),
+        '--tools', ','.join(allowed_tools),
+        '--allowedTools', *(f'{tool}(./**)' for tool in allowed_tools),
         '--permission-mode', 'dontAsk',
         '--strict-mcp-config',
         '--disable-slash-commands',
         '--no-session-persistence',
-        '--append-system-prompt', SAVE_INSTRUCTION,
+        '--append-system-prompt', system_prompt,
         '--output-format', 'stream-json',
         '--verbose',
     ]
@@ -300,7 +321,7 @@ def path_inside(workdir, value):
     return candidate == root or candidate.is_relative_to(root)
 
 
-def audit(run_log, workdir):
+def audit(run_log, workdir, allowed_tools=ALLOWED_TOOLS):
     """Problems that make a run contaminated; an empty list means clean."""
     problems = []
     init = run_log.init
@@ -311,7 +332,7 @@ def audit(run_log, workdir):
         if run_log.tool_calls:
             problems.append('no init event: cannot tell which tools were loaded')
     else:
-        extra_tools = sorted(set(init.get('tools') or []) - set(ALLOWED_TOOLS))
+        extra_tools = sorted(set(init.get('tools') or []) - set(allowed_tools))
         if extra_tools:
             problems.append(f'extra tools were loaded: {", ".join(map(str, extra_tools))}')
         servers = init.get('mcp_servers') or []
@@ -319,7 +340,7 @@ def audit(run_log, workdir):
             names = [s.get('name', '?') if isinstance(s, dict) else str(s) for s in servers]
             problems.append(f'MCP servers were loaded: {", ".join(names)}')
     for call in run_log.tool_calls:
-        if call.name not in ALLOWED_TOOLS:
+        if call.name not in allowed_tools:
             problems.append(f'used tool {call.name}')
             continue
         paths = list(_paths_in(call.input))
@@ -366,6 +387,30 @@ def pick_game(workdir, final_text):
     raise NoGame(f'no index.html was written and the reply holds {len(docs)} HTML documents')
 
 
+def classify_failure(*, timed_out=False, no_game=False, error_text=''):
+    """OUTPUT_LIMIT, TIMEOUT or NO_HTML for a failure caused by the model, else None."""
+    if timed_out:
+        return TIMEOUT
+    if no_game:
+        return NO_HTML
+    if error_text and OUTPUT_LIMIT_RE.search(error_text):
+        return OUTPUT_LIMIT
+    return None
+
+
+def read_failure(result_dir):
+    """The `failure` field of <result_dir>/meta.toml, or None."""
+    path = Path(result_dir) / 'meta.toml'
+    if not path.is_file():
+        return None
+    try:
+        with path.open('rb') as fh:
+            value = tomllib.load(fh).get('failure')
+    except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError):
+        return None
+    return value if isinstance(value, str) and value else None
+
+
 def _toml_value(value):
     if isinstance(value, bool):
         return 'true' if value else 'false'
@@ -378,13 +423,27 @@ def _toml_value(value):
     return json.dumps(str(value), ensure_ascii=False)
 
 
-def format_meta(fields):
+META_HEADER = '# Written by run_game_models. Fill in outcome, rules_met and note after playing it.'
+FAILURE_HEADER = '# Written by run_game_models: this run failed, so there is no game to play.'
+
+
+def format_meta(fields, header=META_HEADER):
     """A meta.toml body; None values are left out."""
-    lines = [
-        '# Written by run_game_models. Fill in outcome, rules_met and note after playing it.'
-    ]
+    lines = [header]
     lines += [f'{key} = {_toml_value(value)}' for key, value in fields.items() if value is not None]
     return '\n'.join(lines) + '\n'
+
+
+def write_failure(result_dir, meta_text):
+    """Write a failure record (meta.toml only), replacing any earlier one atomically."""
+    result_dir = Path(result_dir)
+    result_dir.mkdir(parents=True, exist_ok=True)
+    tmp_meta = result_dir / '.meta.toml.tmp'
+    try:
+        tmp_meta.write_text(meta_text, encoding='utf-8')
+        os.replace(tmp_meta, result_dir / 'meta.toml')
+    finally:
+        tmp_meta.unlink(missing_ok=True)
 
 
 def write_result(result_dir, html, meta_text):
@@ -404,10 +463,81 @@ def write_result(result_dir, html, meta_text):
 
 
 # ---------------------------------------------------------------------------
+# Running an agent in an isolated folder (game runs and the evaluation judge)
+# ---------------------------------------------------------------------------
+
+@dataclass
+class AgentRun:
+    """How an agent process ended, with its parsed log."""
+    log: RunLog
+    log_path: Path
+    workdir: Path
+    returncode: int | None = None
+    timed_out: bool = False
+    stderr: str = ''
+    start_error: str = ''
+
+    @property
+    def error_detail(self):
+        if self.log.result:
+            return self.log.error_text
+        return (self.stderr.splitlines() or ['no output'])[-1]
+
+
+def run_agent(argv, extra_env, *, prompt, timeout_seconds, log_path, repo_root, parse, setup=None):
+    """Start argv in a new, empty temp folder outside the repository and capture its log.
+
+    setup(workdir) may copy input files into the folder first. The caller
+    decides whether to delete the folder or keep it for inspection.
+    """
+    workdir = Path(tempfile.mkdtemp(prefix='game-run-'))
+    try:
+        check_workdir(workdir, repo_root)
+        if setup is not None:
+            setup(workdir)
+    except BaseException:
+        shutil.rmtree(workdir, ignore_errors=True)
+        raise
+
+    log_path = Path(log_path)
+    log_path.parent.mkdir(parents=True, exist_ok=True)
+    agent = AgentRun(RunLog(), log_path, workdir)
+    with log_path.open('wb') as log_file:
+        try:
+            proc = subprocess.Popen(
+                argv, cwd=workdir, env={**os.environ, **extra_env}, stdin=subprocess.PIPE,
+                stdout=log_file, stderr=subprocess.PIPE, start_new_session=True,
+            )
+        except OSError as exc:
+            agent.start_error = f'cannot start {argv[0]}: {exc}'
+            return agent
+        try:
+            _, err = proc.communicate(prompt.encode('utf-8'), timeout=timeout_seconds)
+        except subprocess.TimeoutExpired:
+            agent.timed_out = True
+            try:
+                os.killpg(proc.pid, signal.SIGKILL)
+            except (ProcessLookupError, PermissionError):
+                proc.kill()
+            _, err = proc.communicate()
+        agent.stderr = (err or b'').decode('utf-8', 'replace').strip()
+        agent.returncode = proc.returncode
+
+    with log_path.open(encoding='utf-8', errors='replace') as fh:
+        agent.log = parse(fh)
+    return agent
+
+
+def log_file_path(logs_dir, game_dir, name):
+    stamp = datetime.datetime.now().strftime('%Y%m%d-%H%M%S')
+    return Path(logs_dir) / Path(game_dir).name / f'{name}-{stamp}.jsonl'
+
+
+# ---------------------------------------------------------------------------
 # One run end to end
 # ---------------------------------------------------------------------------
 
-SAVED, SKIPPED, FAILED, CONTAMINATED = 'saved', 'skipped', 'failed', 'contaminated'
+SAVED, BROKEN, SKIPPED, FAILED, CONTAMINATED = 'saved', 'broken', 'skipped', 'failed', 'contaminated'
 
 
 @dataclass
@@ -420,107 +550,106 @@ class Outcome:
     workdir: Path | None = None
     stop_batch: bool = False
     warnings: list = field(default_factory=list)
+    failure: str | None = None    # OUTPUT_LIMIT, TIMEOUT or NO_HTML when BROKEN
+    recorded: bool = False        # a failure record was written to the library
+
+
+def run_fields(run, stats, *, prompt_version, runner_version, today=None):
+    """meta.toml fields every run records, whether it produced a game or not."""
+    return {
+        'name': run.name,
+        'date': today or datetime.date.today(),
+        'prompt_version': prompt_version,
+        'runner': run.runner,
+        'runner_version': runner_version,
+        'model': run.model,
+        'served_model': stats.get('served_model'),
+        'api_seconds': stats.get('api_seconds'),
+        'output_tokens': stats.get('output_tokens'),
+        'turns': stats.get('turns'),
+        'cost_usd': stats.get('cost_usd'),
+        'max_output_tokens': run.max_output_tokens,
+        'timeout_minutes': run.timeout_minutes,
+    }
 
 
 def execute(run, *, game_dir, prompt, prompt_version, logs_dir, repo_root, executable,
             runner_version=None, today=None):
-    """Run one model and, if clean, save its result. Returns an Outcome."""
+    """Run one model; save its game, or record its failure if the model caused it."""
     runner = RUNNERS[run.runner]
     argv, extra_env = runner['command'](run, executable)
-    env = {**os.environ, **extra_env}
-
-    workdir = Path(tempfile.mkdtemp(prefix='game-run-'))
-    try:
-        check_workdir(workdir, repo_root)
-    except ConfigError:
-        shutil.rmtree(workdir, ignore_errors=True)
-        raise
-
-    logs_dir = Path(logs_dir) / Path(game_dir).name
-    logs_dir.mkdir(parents=True, exist_ok=True)
-    stamp = datetime.datetime.now().strftime('%Y%m%d-%H%M%S')
-    log_path = logs_dir / f'{run.vendor}-{run.slug}-{stamp}.jsonl'
-
+    log_path = log_file_path(logs_dir, game_dir, f'{run.vendor}-{run.slug}')
     outcome = Outcome(run, FAILED, log_path=log_path)
-    timed_out = False
-    stderr = ''
-    with log_path.open('wb') as log_file:
-        try:
-            proc = subprocess.Popen(
-                argv, cwd=workdir, env=env, stdin=subprocess.PIPE,
-                stdout=log_file, stderr=subprocess.PIPE, start_new_session=True,
-            )
-        except OSError as exc:
-            shutil.rmtree(workdir, ignore_errors=True)
-            outcome.message = f'cannot start {argv[0]}: {exc}'
-            outcome.stop_batch = True
-            return outcome
-        try:
-            _, err = proc.communicate(prompt.encode('utf-8'), timeout=run.timeout_minutes * 60)
-        except subprocess.TimeoutExpired:
-            timed_out = True
-            try:
-                os.killpg(proc.pid, signal.SIGKILL)
-            except (ProcessLookupError, PermissionError):
-                proc.kill()
-            _, err = proc.communicate()
-        stderr = (err or b'').decode('utf-8', 'replace').strip()
 
-    with log_path.open(encoding='utf-8', errors='replace') as fh:
-        run_log = runner['parse'](fh)
+    agent = run_agent(
+        argv, extra_env, prompt=prompt, timeout_seconds=run.timeout_minutes * 60,
+        log_path=log_path, repo_root=repo_root, parse=runner['parse'],
+    )
+    if agent.start_error:
+        shutil.rmtree(agent.workdir, ignore_errors=True)
+        outcome.message = agent.start_error
+        outcome.stop_batch = True
+        return outcome
+
+    run_log = agent.log
     outcome.stats = run_log.stats()
+    fields = run_fields(run, outcome.stats, prompt_version=prompt_version,
+                        runner_version=runner_version, today=today)
+    served = outcome.stats.get('served_model')
+    if served and not served.startswith(run.model):
+        outcome.warnings.append(f'asked for {run.model} but {served} answered')
+
+    def record_failure(reason, detail):
+        outcome.status = BROKEN
+        outcome.failure = reason
+        outcome.message = f'{FAILURE_LABELS[reason]} ({detail})'
+        if run.has_game(game_dir):
+            # --force over a real game: a failed rerun never replaces it.
+            outcome.message += '; the existing game was kept'
+            return outcome
+        record = {
+            **{k: fields[k] for k in ('name', 'date', 'prompt_version')},
+            'outcome': 'broken',
+            'failure': reason,
+            'failure_detail': detail,
+            **{k: v for k, v in fields.items() if k not in ('name', 'date', 'prompt_version')},
+        }
+        write_failure(run.result_dir(game_dir), format_meta(record, FAILURE_HEADER))
+        outcome.recorded = True
+        return outcome
 
     # The audit comes first: a contaminated run is reported as such whatever else happened.
-    problems = audit(run_log, workdir)
+    problems = audit(run_log, agent.workdir)
     if problems:
         outcome.status = CONTAMINATED
         outcome.message = '; '.join(problems)
-        outcome.workdir = workdir  # kept for inspection
+        outcome.workdir = agent.workdir  # kept for inspection
         outcome.stop_batch = True
         return outcome
 
     try:
-        if timed_out:
-            outcome.message = f'stopped after the {run.timeout_minutes}-minute limit'
-            outcome.stop_batch = True
-            return outcome
-        if proc.returncode != 0 or run_log.is_error:
-            detail = run_log.error_text if run_log.result else (stderr.splitlines() or ['no output'])[-1]
-            outcome.message = f'runner error (exit {proc.returncode}): {detail}'
-            outcome.stop_batch = True
-            return outcome
+        if agent.timed_out:
+            return record_failure(TIMEOUT, f'stopped after the {run.timeout_minutes}-minute limit')
+        if agent.returncode != 0 or run_log.is_error:
+            detail = f'runner error (exit {agent.returncode}): {agent.error_detail}'
+            reason = classify_failure(error_text=agent.error_detail)
+            if reason is None:
+                outcome.message = detail
+                outcome.stop_batch = True
+                return outcome
+            return record_failure(reason, detail)
         if run_log.init is None:
             outcome.status = CONTAMINATED
             outcome.message = 'no init event: cannot tell which tools were loaded'
-            outcome.workdir = workdir
+            outcome.workdir = agent.workdir
             outcome.stop_batch = True
             return outcome
         try:
-            html, delivery, extra = pick_game(workdir, run_log.final_text)
+            html, delivery, extra = pick_game(agent.workdir, run_log.final_text)
         except NoGame as exc:
-            outcome.message = str(exc)
-            return outcome
+            return record_failure(NO_HTML, str(exc))
 
-        served = outcome.stats.get('served_model')
-        if served and not served.startswith(run.model):
-            outcome.warnings.append(f'asked for {run.model} but {served} answered')
-        fields = {
-            'name': run.name,
-            'date': today or datetime.date.today(),
-            'prompt_version': prompt_version,
-            'runner': run.runner,
-            'runner_version': runner_version,
-            'model': run.model,
-            'served_model': served,
-            'api_seconds': outcome.stats.get('api_seconds'),
-            'output_tokens': outcome.stats.get('output_tokens'),
-            'turns': outcome.stats.get('turns'),
-            'cost_usd': outcome.stats.get('cost_usd'),
-            'max_output_tokens': run.max_output_tokens,
-            'timeout_minutes': run.timeout_minutes,
-            'delivery': delivery,
-            'extra_files': extra or None,
-        }
+        fields.update({'delivery': delivery, 'extra_files': extra or None})
         write_result(run.result_dir(game_dir), html, format_meta(fields))
         outcome.status = SAVED
         if delivery == 'reply':
@@ -528,4 +657,5 @@ def execute(run, *, game_dir, prompt, prompt_version, logs_dir, repo_root, execu
         return outcome
     finally:
         if outcome.status != CONTAMINATED:
-            shutil.rmtree(workdir, ignore_errors=True)
+            shutil.rmtree(agent.workdir, ignore_errors=True)
+

@@ -1,0 +1,4 @@
+# Game facts. Bump prompt_version whenever prompt.md changes.
+name = "Pac-Man"
+prompt_version = 1
+rules_total = 25

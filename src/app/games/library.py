@@ -3,6 +3,10 @@
 Layout:
     <game>/game.toml, <game>/prompt.md
     <game>/<vendor>/<model>/index.html, optional <game>/<vendor>/<model>/meta.toml
+    and evaluation.toml (written by evaluate_game_results)
+
+A model folder without index.html is listed only when its meta.toml records a
+failed run (a `failure` field): the model ran but produced no game.
 
 Nothing here is cached: the folder is small and read on each request.
 """
@@ -36,6 +40,19 @@ OUTCOME_LABELS = {
 UNKNOWN_OUTCOME = 'unknown'
 UNKNOWN_OUTCOME_LABEL = 'Desconocido'
 
+FAILURE_LABELS = {
+    'output_limit': 'Agotó su límite de tokens de salida sin terminar el juego.',
+    'timeout': 'Superó el tiempo máximo sin terminar el juego.',
+    'no_html': 'Terminó sin entregar ningún HTML.',
+}
+
+
+@dataclass
+class FailedRule:
+    number: int
+    evidence: str = ''
+    source: str = ''
+
 
 @dataclass
 class Result:
@@ -50,6 +67,21 @@ class Result:
     rules_met: int | None = None
     note: str = ''
     old_prompt: bool = False
+    # A failed run recorded by run_game_models: there is no game file.
+    failure: str = ''
+    failure_detail: str = ''
+    # From evaluation.toml, used where meta.toml gives no value.
+    outcome_is_auto: bool = False
+    rules_met_is_auto: bool = False
+    failed_rules: list = field(default_factory=list)  # [FailedRule]
+
+    @property
+    def has_game(self):
+        return not self.failure
+
+    @property
+    def failure_label(self):
+        return FAILURE_LABELS.get(self.failure, self.failure)
 
     @property
     def vendor_name(self):
@@ -159,11 +191,46 @@ def _date_or_none(value):
     return None
 
 
+def _read_evaluation(model_dir, prompt_version):
+    """(outcome, rules_met, failed_rules) from evaluation.toml, or None.
+
+    An unreadable file, one with the wrong shape, or one made for another
+    prompt version than the result's is ignored (and logged when broken).
+    """
+    path = model_dir / 'evaluation.toml'
+    if not path.is_file():
+        return None
+    data = _read_toml(path)
+    if not data:
+        return None
+    rules = data.get('rule', [])
+    if not isinstance(rules, list) or not all(isinstance(r, dict) for r in rules):
+        logger.warning('games: ignoring %s: [[rule]] entries are malformed', path)
+        return None
+    evaluated_version = _int_or_none(data.get('prompt_version'))
+    if prompt_version is not None and evaluated_version is not None and evaluated_version != prompt_version:
+        return None
+    outcome = data.get('outcome')
+    # A partial evaluation (rules left undecided, e.g. without the judge) gives no score.
+    unknown = _int_or_none(data.get('rules_unknown')) or 0
+    rules_met = _int_or_none(data.get('rules_met')) if unknown == 0 else None
+    failed = [
+        FailedRule(r['number'], _str_or(r.get('evidence'), ''), _str_or(r.get('source'), ''))
+        for r in rules
+        if r.get('pass') is False and _int_or_none(r.get('number')) is not None
+    ]
+    failed.sort(key=lambda r: r.number)
+    return (outcome if outcome in OUTCOME_LABELS else None, rules_met, failed)
+
+
 def _load_result(root, game, vendor_dir, model_dir):
     game_file = model_dir / 'index.html'
-    if not game_file.is_file() or not _inside(root, game_file):
+    meta_file = model_dir / 'meta.toml'
+    has_game = game_file.is_file() and _inside(root, game_file)
+    meta = _read_toml(meta_file) if _inside(root, meta_file) else {}
+    failure = '' if has_game else _str_or(meta.get('failure'), '')
+    if not has_game and not failure:
         return None
-    meta = _read_toml(model_dir / 'meta.toml')
     outcome = meta.get('outcome')
     result = Result(
         game_slug=game.slug,
@@ -176,7 +243,16 @@ def _load_result(root, game, vendor_dir, model_dir):
         outcome=outcome if outcome in OUTCOME_LABELS else UNKNOWN_OUTCOME,
         rules_met=_int_or_none(meta.get('rules_met')),
         note=_str_or(meta.get('note'), ''),
+        failure=failure,
+        failure_detail=_str_or(meta.get('failure_detail'), '') if failure else '',
     )
+    evaluation = _read_evaluation(model_dir, result.prompt_version) if _inside(root, model_dir / 'evaluation.toml') else None
+    if evaluation:
+        auto_outcome, auto_rules_met, result.failed_rules = evaluation
+        if result.outcome == UNKNOWN_OUTCOME and auto_outcome:
+            result.outcome, result.outcome_is_auto = auto_outcome, True
+        if result.rules_met is None and auto_rules_met is not None:
+            result.rules_met, result.rules_met_is_auto = auto_rules_met, True
     result.old_prompt = (
         result.prompt_version is not None
         and game.prompt_version is not None

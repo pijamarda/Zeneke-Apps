@@ -1,0 +1,197 @@
+# Written by evaluate_game_results. Values in meta.toml win over these in the gallery.
+evaluator_version = 1
+date = 2026-12-04
+prompt_version = 1
+judge_model = "claude-opus-5-5"
+judge_runner_version = "2.1.336 (Claude Code)"
+judge_cost_usd = 0.2226002
+judge_log = "/home/fgimenez/code/pijamarda-github/zeneke-apps/src/app/games/run-logs/arkanoid/judge-anthropic-claude-sonnet-5-5-20261204-164104.jsonl"
+rules_total = 20
+rules_met = 20
+rules_unknown = 0
+outcome = "first-try"
+
+[[rule]]
+number = 1
+pass = true
+source = "static"
+evidence = "static.no_external: not found in the code"
+
+[[rule]]
+number = 2
+pass = true
+source = "static"
+evidence = "static.no_storage: not found in the code"
+
+[[rule]]
+number = 3
+pass = true
+source = "judge"
+evidence = "The game has its own name and neon look, 'PRISM SMASH' (lines 6, 539-540; 01-start.png), and its own level strings (lines 46-73)."
+
+[[rule]]
+number = 4
+pass = true
+source = "judge"
+evidence = "W=480, H=640 (line 28). resize() scales by min(innerWidth/W, innerHeight/H), which keeps the aspect ratio, and multiplies the backing store by devicePixelRatio (lines 79-87)."
+
+[[rule]]
+number = 5
+pass = true
+source = "judge"
+evidence = "Arrow keys and A/D move the paddle (line 356). mousemove (line 210) and touchstart/touchmove (lines 214-225) set paddle.x. 03-moved.png shows the paddle shifted right."
+
+[[rule]]
+number = 6
+pass = true
+source = "judge"
+evidence = "Space, mousedown and tap call action() to launch (lines 198, 211, 228). P/Escape toggles pause (line 199), which draws a 'Paused' overlay (lines 567-571; 04-paused.png)."
+
+[[rule]]
+number = 7
+pass = true
+source = "judge"
+evidence = "The bounce angle is rel*MAX_BOUNCE, capped at 65° (lines 312-315), so a center hit goes straight up. normalizeBall enforces a minimum vy ratio of 0.3 (lines 249-253)."
+
+[[rule]]
+number = 8
+pass = true
+source = "judge"
+evidence = "curSpeed adds hits*perHit (4) and caps at 540 (lines 33, 169), and hitBrick increments hits (line 259)."
+
+[[rule]]
+number = 9
+pass = true
+source = "judge"
+evidence = "Movement is scaled by dt from requestAnimationFrame (lines 595-598). Balls are sub-stepped to ≤2.5px per step against 18px bricks and a 14px paddle (lines 384-393)."
+
+[[rule]]
+number = 10
+pass = true
+source = "judge"
+evidence = "Four distinct layouts are defined as string arrays in LEVELS (lines 46-73) and parsed by loadLevel (lines 134-151)."
+
+[[rule]]
+number = 11
+pass = true
+source = "judge"
+evidence = "There are three types: '1' normal, '2' tough with hp 2 and a crack drawing after the first hit (lines 146, 261-262, 459-466), and '3' unbreakable, excluded by breakableLeft (line 152)."
+
+[[rule]]
+number = 12
+pass = true
+source = "judge"
+evidence = "levelCleared advances the level or sets state 'win' (lines 278-282). The intro shows 'Level N' (line 552; 02-started.png), and the win screen is drawn at lines 560-565."
+
+[[rule]]
+number = 13
+pass = true
+source = "judge"
+evidence = "Each broken brick has a 20% chance to drop a capsule, which activates when the paddle catches it (lines 271-274, 378-379). The three types W/M/S have distinct colors (lines 37-41), and M adds 2 balls for 3 total (lines 288-296)."
+
+[[rule]]
+number = 14
+pass = true
+source = "judge"
+evidence = "The HUD draws a shrinking bar plus a seconds countdown for the Wide and Slow timers (lines 496-504)."
+
+[[rule]]
+number = 15
+pass = true
+source = "judge"
+evidence = "The game starts with lives=3 (line 155). loseLife runs when no balls remain and sets 'gameover' at 0 (lines 399, 402-408). That screen shows 'Game Over', the final score and a restart prompt (lines 555-559), and action() restarts (line 186)."
+
+[[rule]]
+number = 16
+pass = true
+source = "judge"
+evidence = "The HUD always shows the score and lives as paddle icons (lines 489-493; 02/03 screenshots). Points differ by type: 10 for normal, 30 for tough, plus 5 on a tough brick's first hit (lines 42, 262, 266)."
+
+[[rule]]
+number = 17
+pass = true
+source = "judge"
+evidence = "01-start.png shows the PRISM SMASH title, the control lines and a power-up legend (lines 536-549)."
+
+[[rule]]
+number = 18
+pass = true
+source = "judge"
+evidence = "The AudioContext is created lazily by initAudio, which runs only from input handlers (lines 93-99, 184, 193, 215). There are sounds for paddle, brick, power and lost (lines 112-121), and M toggles mute (line 200)."
+
+[[rule]]
+number = 19
+pass = true
+source = "judge"
+evidence = "Bricks emit particles when they break (lines 235-241, 268), the screen shakes (lines 269, 577) and the ball leaves a trail (lines 394-395, 509-513)."
+
+[[rule]]
+number = 20
+pass = true
+source = "judge"
+evidence = "A top comment lists the controls (lines 16-23), and the code is split into commented sections with named functions."
+
+[[check]]
+id = "static.no_storage"
+status = "pass"
+evidence = "not found in the code"
+
+[[check]]
+id = "static.no_external"
+status = "pass"
+evidence = "not found in the code"
+
+[[check]]
+id = "static.web_audio"
+status = "pass"
+evidence = "line 95: const AC = window.AudioContext || window.webkitAudioContext;"
+
+[[check]]
+id = "static.canvas"
+status = "pass"
+evidence = "line 14: <canvas id=\"game\"></canvas>"
+
+[[check]]
+id = "smoke.loads"
+status = "pass"
+evidence = "no uncaught errors or blocked requests"
+
+[[check]]
+id = "smoke.draws"
+status = "pass"
+evidence = "start screen shows 9+ colours"
+
+[[check]]
+id = "smoke.reacts"
+status = "pass"
+evidence = "the picture changed after start and arrow input"
+
+[[check]]
+id = "play.hook_shape"
+status = "fail"
+evidence = "window.gameState is not exposed"
+
+[[check]]
+id = "play.start_to_playing"
+status = "skip"
+evidence = "no window.gameState"
+
+[[check]]
+id = "play.pause"
+status = "skip"
+evidence = "no window.gameState"
+
+[[check]]
+id = "play.moves"
+status = "skip"
+evidence = "no window.gameState"
+
+[[check]]
+id = "play.eats_dots"
+status = "skip"
+evidence = "no window.gameState"
+
+[[check]]
+id = "play.enemies_leave_pen"
+status = "skip"
+evidence = "no window.gameState"

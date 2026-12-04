@@ -125,6 +125,119 @@ class LibraryLoaderTests(LibraryFixture):
         self.assertEqual(library.vendor_name('some-lab'), 'Some Lab')
 
 
+FAILURE_META = '''
+name = "Haiku 5.5"
+prompt_version = 1
+outcome = "broken"
+failure = "output_limit"
+failure_detail = "runner error (exit 1): exceeded the 64000 output token maximum"
+'''
+
+EVALUATION = '''
+evaluator_version = 1
+prompt_version = 1
+rules_total = 10
+rules_met = 8
+outcome = "first-try"
+
+[[rule]]
+number = 7
+pass = false
+source = "judge"
+evidence = "No pause overlay is drawn."
+
+[[rule]]
+number = 3
+pass = false
+source = "static"
+evidence = "line 12: localStorage.setItem"
+
+[[rule]]
+number = 1
+pass = true
+source = "judge"
+evidence = "Single file."
+'''
+
+
+class FailureAndEvaluationTests(LibraryFixture):
+    def test_failure_record_is_listed_as_broken(self):
+        self.add_result('tetris', 'anthropic', 'haiku', meta=FAILURE_META, html=None)
+        result = library.get_game('tetris').result('anthropic', 'haiku')
+        self.assertIsNotNone(result)
+        self.assertFalse(result.has_game)
+        self.assertEqual(result.outcome, 'broken')
+        self.assertFalse(result.outcome_is_auto)
+        self.assertIn('límite de tokens', result.failure_label)
+
+    def test_notes_only_folder_still_ignored(self):
+        self.add_result('tetris', 'anthropic', 'notes', meta='name = "N"\noutcome = "broken"\n', html=None)
+        self.assertIsNone(library.get_game('tetris').result('anthropic', 'notes'))
+
+    def test_failure_pages(self):
+        self.add_result('tetris', 'anthropic', 'haiku', meta=FAILURE_META, html=None)
+        page = self.client.get(reverse('games:result', args=['tetris', 'anthropic', 'haiku']))
+        self.assertContains(page, 'No hay juego')
+        self.assertContains(page, 'exceeded the 64000 output token maximum')
+        self.assertNotContains(page, '<iframe')
+        self.assertNotContains(page, reverse('games:play', args=['tetris', 'anthropic', 'haiku']))
+        self.assertEqual(self.client.get(
+            reverse('games:play', args=['tetris', 'anthropic', 'haiku'])).status_code, 404)
+        self.assertContains(self.client.get(reverse('games:game', args=['tetris'])), 'Roto')
+
+    def test_only_automatic_values(self):
+        folder = self.add_result('tetris', 'anthropic', 'auto', meta='name = "Auto"\nprompt_version = 1\n')
+        (folder / 'evaluation.toml').write_text(EVALUATION)
+        result = library.get_game('tetris').result('anthropic', 'auto')
+        self.assertEqual((result.outcome, result.outcome_is_auto), ('first-try', True))
+        self.assertEqual((result.rules_met, result.rules_met_is_auto), (8, True))
+        self.assertEqual([r.number for r in result.failed_rules], [3, 7])
+        page = self.client.get(reverse('games:result', args=['tetris', 'anthropic', 'auto']))
+        self.assertContains(page, '(auto)')
+        self.assertContains(page, 'Regla 3')
+        self.assertContains(page, 'line 12: localStorage.setItem')
+        self.assertContains(page, 'Regla 7')
+        self.assertContains(page, 'No pause overlay is drawn.')
+        self.assertNotContains(page, 'Regla 1<')
+        self.assertContains(self.client.get(reverse('games:game', args=['tetris'])), '8/10 reglas')
+
+    def test_manual_values_win(self):
+        folder = self.add_result('tetris', 'anthropic', 'manual', meta=(
+            'name = "Manual"\nprompt_version = 1\noutcome = "with-fixes"\nrules_met = 10\n'))
+        (folder / 'evaluation.toml').write_text(EVALUATION)
+        result = library.get_game('tetris').result('anthropic', 'manual')
+        self.assertEqual((result.outcome, result.outcome_is_auto), ('with-fixes', False))
+        self.assertEqual((result.rules_met, result.rules_met_is_auto), (10, False))
+        page = self.client.get(reverse('games:result', args=['tetris', 'anthropic', 'manual']))
+        self.assertNotContains(page, '(auto)')
+        self.assertContains(page, 'Regla 7')  # failed rules are still listed
+
+    def test_broken_evaluation_file_is_ignored(self):
+        folder = self.add_result('tetris', 'anthropic', 'bad', meta='name = "Bad"\n')
+        (folder / 'evaluation.toml').write_text('rules_met = "unterminated\n')
+        with self.assertLogs('games.library', level='WARNING'):
+            result = library.get_game('tetris').result('anthropic', 'bad')
+        self.assertEqual((result.outcome, result.rules_met), (library.UNKNOWN_OUTCOME, None))
+        (folder / 'evaluation.toml').write_text('rule = "nope"\n')
+        with self.assertLogs('games.library', level='WARNING'):
+            self.assertEqual(library.get_game('tetris').result('anthropic', 'bad').failed_rules, [])
+
+    def test_partial_evaluation_gives_no_score(self):
+        folder = self.add_result('tetris', 'anthropic', 'partial', meta='name = "P"\nprompt_version = 1\n')
+        (folder / 'evaluation.toml').write_text(EVALUATION.replace('rules_met = 8', 'rules_met = 2\nrules_unknown = 8'))
+        result = library.get_game('tetris').result('anthropic', 'partial')
+        self.assertIsNone(result.rules_met)
+        self.assertEqual((result.outcome, result.outcome_is_auto), ('first-try', True))
+        self.assertEqual([r.number for r in result.failed_rules], [3, 7])
+
+    def test_evaluation_for_another_prompt_version_is_ignored(self):
+        folder = self.add_result('tetris', 'anthropic', 'old', meta='name = "Old"\nprompt_version = 2\n')
+        (folder / 'evaluation.toml').write_text(EVALUATION)
+        result = library.get_game('tetris').result('anthropic', 'old')
+        self.assertIsNone(result.rules_met)
+        self.assertEqual(result.failed_rules, [])
+
+
 class LibraryContainmentTests(LibraryFixture):
     def setUp(self):
         super().setUp()
@@ -309,3 +422,21 @@ class ShippedLibraryTests(SimpleTestCase):
         response = self.client.get('/games/arkanoid/')
         self.assertContains(response, 'v1')
         self.assertContains(response, '20. Keep the code readable')
+
+    def test_pacman_prompt_v1(self):
+        game = library.get_game('pacman')
+        self.assertIsNotNone(game)
+        self.assertIn('pacman', [g.slug for g in library.list_games()])
+        self.assertEqual(game.name, 'Pac-Man')
+        self.assertEqual(game.prompt_version, 1)
+        self.assertEqual(game.rules_total, 25)
+        numbers = [int(n) for n in re.findall(r'^(\d+)\. ', game.prompt, flags=re.MULTILINE)]
+        self.assertEqual(numbers, list(range(1, 26)))
+        self.assertIn('ONE self-contained HTML file', game.prompt)
+        self.assertIn('Do not use localStorage', game.prompt)
+        self.assertIn('window.gameState', game.prompt)
+
+    def test_pacman_page_after_deploy(self):
+        response = self.client.get('/games/pacman/')
+        self.assertContains(response, 'v1')
+        self.assertContains(response, '25. Expose the live game state as window.gameState')

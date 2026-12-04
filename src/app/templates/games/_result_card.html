@@ -6,7 +6,7 @@
                 <div class="d-flex flex-wrap gap-1">
                     {% include "games/_outcome.html" %}
                     {% if result.rules_met is not None %}
-                        <span class="badge text-bg-dark border border-secondary-subtle">{{ result.rules_met }}{% if game.rules_total %}/{{ game.rules_total }}{% endif %} reglas</span>
+                        <span class="badge text-bg-dark border border-secondary-subtle">{{ result.rules_met }}{% if game.rules_total %}/{{ game.rules_total }}{% endif %} reglas{% if result.rules_met_is_auto %} <span class="fw-normal opacity-75" title="Valor de la evaluación automática">(auto)</span>{% endif %}</span>
                     {% endif %}
                     {% if result.old_prompt %}
                         <span class="badge text-bg-secondary">Prompt antiguo (v{{ result.prompt_version }})</span>

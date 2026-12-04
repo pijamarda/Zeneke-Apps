@@ -48,14 +48,14 @@ Folder names may only use lowercase letters, digits, dots and hyphens, and must 
 
 Instead of pasting the prompt by hand, `run_game_models` can run it against a list of models and save each result in the layout above. It runs on your own machine, with [Claude Code](https://code.claude.com) installed and signed in (your subscription is used, no API key needed).
 
-List the models in `<game>/runs.toml`, next to `prompt.md`. `[defaults]` applies to every run, and a `[[run]]` can override any of it:
+Each game lists its own models in `<game>/runs.toml`, next to `prompt.md`, and groups them into its own batches. In `pacman`, for example, `b1` is Haiku, `b2` Sonnet, `b3` Opus 4.x, `b4` Opus 5.x, and `fable` holds the models that use usage credits on top of the plan. `[defaults]` applies to every run, and a `[[run]]` can override any of it:
 
 ```toml
 [defaults]
 runner = "claude"          # only "claude" for now
 vendor = "anthropic"       # results go to <game>/<vendor>/<slug>/
-max_output_tokens = 64000  # same output cap for every run
-timeout_minutes = 45       # longer runs are stopped and fail
+max_output_tokens = 64000  # output cap per response, the same for every run
+timeout_minutes = 45       # longer runs are stopped and recorded as broken
 
 [[run]]
 model = "claude-sonnet-5-5"  # passed to claude --model
@@ -68,14 +68,18 @@ From `src/app`:
 
 ```
 uv run --project .. python manage.py run_game_models arkanoid --list
-uv run --project .. python manage.py run_game_models arkanoid --batch b1
+uv run --project .. python manage.py run_game_models pacman --list --batch b1
+uv run --project .. python manage.py run_game_models pacman --batch b1
 uv run --project .. python manage.py run_game_models arkanoid --only claude-opus-5-5 --only claude-sonnet-5-5
 uv run --project .. python manage.py run_game_models arkanoid --only claude-opus-5-5 --force
 ```
 
 - `--list` shows what would run and stops.
-- A model that already has an `index.html` is skipped, so running the same command again finishes an interrupted batch. `--force` runs it again. The old result is only replaced if the new run succeeds, and the new `meta.toml` starts without your `outcome`, `rules_met` and `note`.
-- The batch stops at the first runner error (usage limit, sign-in, unknown model) or timeout.
+- Without `--batch` or `--only`, every listed model that has no result runs, including the `fable` batch. Pass `--batch` to stay within the plan.
+- Each game sets its own limits in `[defaults]`: Arkanoid uses a 64000-token output cap, Pac-Man 128000. Keep a game's limits unchanged once it has results, so its numbers stay comparable.
+- A model that already has a result (an `index.html` or a recorded failure) is skipped, so running the same command again finishes an interrupted batch. `--force` runs it again. A real game is only replaced if the new run succeeds, and the new `meta.toml` starts without your `outcome`, `rules_met` and `note`.
+- When the model itself fails, the failure is recorded and the batch goes on. That covers hitting the output cap, hitting the time limit, or delivering no HTML. The model's folder gets a `meta.toml` with `outcome = "broken"`, `failure` (`output_limit`, `timeout` or `no_html`), `failure_detail` and the usual measurements, and no `index.html`. The gallery lists it as broken.
+- Any other error stops the batch: usage limit, sign-in, unknown model, or an error the command doesn't recognise. So does a contaminated run. Only these make the command exit with an error.
 
 What each run does:
 
@@ -86,7 +90,51 @@ What each run does:
 
 Each run's full log goes to `src/app/games/run-logs/<game>/`, which git ignores.
 
-After a batch, play each new game, add `outcome`, `rules_met` and `note` to its `meta.toml`, and commit.
+After a batch, run `evaluate_game_results` (below) to score the new results. Then play any game whose score looks surprising, override `outcome`, `rules_met` or `note` in its `meta.toml` if you disagree, and commit.
+
+## Evaluate results automatically
+
+`evaluate_game_results` scores results against the prompt's numbered rules, so you don't have to play each game to fill in `rules_met`.
+
+### One-time setup
+
+The browser test uses [Playwright](https://playwright.dev/python/). Playwright sits in a separate `eval` dependency group, so the production image and CI never install it. Install it and its headless Chromium once (from `src/app`):
+
+```
+uv sync --project .. --group eval
+uv run --project .. --group eval playwright install chromium
+```
+
+Without Playwright, the command still runs the static checks and the judge. It records the browser checks as skipped and says how to install it.
+
+### Running it
+
+From `src/app`:
+
+```
+uv run --project .. python manage.py evaluate_game_results arkanoid
+uv run --project .. python manage.py evaluate_game_results pacman --only anthropic/claude-opus-5-5 --force
+uv run --project .. python manage.py evaluate_game_results arkanoid --no-judge
+```
+
+- Results that already have an evaluation for the current prompt version are skipped. `--force` evaluates them again.
+- `--no-judge` runs only the automatic checks. Rules they don't settle are recorded as `unknown`.
+- `--judge-model` and `--judge-timeout` (in minutes) change the judge. The default is `claude-opus-5-5` with 15 minutes. Both are recorded.
+- Results made with an older prompt are skipped, because they would be judged against rules they never saw.
+
+What it does for each result:
+
+1. **Recorded failure** (no game): all rules fail, the outcome is broken, and no judge runs.
+2. **Static checks** on the HTML: browser storage, external resources, Web Audio, a canvas.
+3. **Browser smoke test**, under the gallery's sandbox: does it load without errors, draw something, and react to a click, Space, Enter and the arrows? It takes four screenshots along the way.
+4. **Play-tests**, only when the game exposes `window.gameState` (Pac-Man rule 25): the start screen, movement, eating dots, enemies leaving the pen, and pause.
+5. **AI judge**: one `claude -p` run with only Read access to a temp folder that holds the prompt, the game, the screenshots and `checks.json`. It isn't told which model wrote the game. It decides every rule, with evidence. Like a game run, its log is audited. It costs one judge run on your plan per result.
+
+`<game>/checks.toml` says which check covers which rule. A failed check always fails its rule. Only checks that are conclusive both ways (no storage, no external resources, the `window.gameState` shape) can pass a rule on their own. The judge decides everything else.
+
+The verdict goes to `<game>/<vendor>/<slug>/evaluation.toml`. It holds the rules met, the automatic outcome (broken when the game doesn't load or draw), one `[[rule]]` per rule with `pass`, `source` and `evidence`, and the judge's model, cost and log. `meta.toml` is never touched. In the gallery, your own `outcome` and `rules_met` in `meta.toml` always win. Values that only come from the evaluation are marked "(auto)". The result page lists the failed rules with their evidence.
+
+Judge logs go to `src/app/games/run-logs/<game>/judge-<vendor>-<slug>-<time>.jsonl`.
 
 ## Change a prompt
 
@@ -94,7 +142,7 @@ Edit `prompt.md` and bump `prompt_version` in `game.toml` in the same commit. Re
 
 ## Add a game
 
-Create `<game>/game.toml` and `<game>/prompt.md`. A game folder without both files is not listed.
+Create `<game>/game.toml` and `<game>/prompt.md`. A game folder without both files is not listed. Add `runs.toml` to generate results with the command, and `checks.toml` to map automatic checks to the prompt's rule numbers.
 
 ## Sandbox
 

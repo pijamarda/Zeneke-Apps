@@ -1,0 +1,9 @@
+# Which automatic checks cover which numbered rule of prompt.md (see games/evaluation.py).
+# Update it in the same commit when the prompt's rule numbers change.
+# A failed check fails its rule; rules no check settles are decided by the AI judge.
+
+[rules]
+"static.no_external" = 1   # one self-contained file, no external resources
+"static.no_storage" = 2    # no localStorage, sessionStorage, cookies or IndexedDB
+"static.canvas" = 4        # draws on a canvas
+"static.web_audio" = 18    # Web Audio sound effects

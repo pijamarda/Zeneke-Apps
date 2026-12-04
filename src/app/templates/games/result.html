@@ -6,13 +6,22 @@
 {% include "games/_crumbs.html" with current=result.name %}
 <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
     <h1 class="h3 fw-bold m-0">{{ result.name }} <span class="text-secondary fw-normal">· {{ result.vendor_name }}</span></h1>
-    <a href="{% url 'games:play' game.slug result.vendor result.slug %}" class="btn btn-outline-light btn-sm ms-auto" target="_blank" rel="noopener">
-        <i class="bi bi-arrows-fullscreen me-1"></i>Pantalla completa
-    </a>
+    {% if result.has_game %}
+        <a href="{% url 'games:play' game.slug result.vendor result.slug %}" class="btn btn-outline-light btn-sm ms-auto" target="_blank" rel="noopener">
+            <i class="bi bi-arrows-fullscreen me-1"></i>Pantalla completa
+        </a>
+    {% endif %}
 </div>
 
-<iframe class="game-frame mb-4" src="{% url 'games:play' game.slug result.vendor result.slug %}"
-        sandbox="{{ sandbox }}" title="{{ game.name }} por {{ result.name }}"></iframe>
+{% if result.has_game %}
+    <iframe class="game-frame mb-4" src="{% url 'games:play' game.slug result.vendor result.slug %}"
+            sandbox="{{ sandbox }}" title="{{ game.name }} por {{ result.name }}"></iframe>
+{% else %}
+    <div class="alert alert-danger mb-4" role="alert">
+        <p class="fw-semibold mb-1"><i class="bi bi-x-octagon me-1"></i>No hay juego: {{ result.failure_label }}</p>
+        {% if result.failure_detail %}<p class="small font-monospace mb-0">{{ result.failure_detail }}</p>{% endif %}
+    </div>
+{% endif %}
 
 <dl class="row small">
     <dt class="col-sm-3">Resultado</dt>
@@ -27,11 +36,20 @@
     {% endif %}
     {% if result.rules_met is not None %}
         <dt class="col-sm-3">Reglas cumplidas</dt>
-        <dd class="col-sm-9">{{ result.rules_met }}{% if game.rules_total %}/{{ game.rules_total }}{% endif %}</dd>
+        <dd class="col-sm-9">{{ result.rules_met }}{% if game.rules_total %}/{{ game.rules_total }}{% endif %}{% if result.rules_met_is_auto %} <span class="text-secondary" title="Valor de la evaluación automática">(auto)</span>{% endif %}</dd>
     {% endif %}
     {% if result.note %}
         <dt class="col-sm-3">Notas</dt>
         <dd class="col-sm-9">{{ result.note|linebreaksbr }}</dd>
     {% endif %}
 </dl>
+
+{% if result.failed_rules %}
+    <h2 class="h6 fw-bold mt-4">Reglas no cumplidas <span class="text-secondary fw-normal">(evaluación automática)</span></h2>
+    <ul class="list-unstyled small">
+        {% for rule in result.failed_rules %}
+            <li class="mb-2" id="regla-{{ rule.number }}"><span class="badge text-bg-danger me-1">Regla {{ rule.number }}</span>{{ rule.evidence }}</li>
+        {% endfor %}
+    </ul>
+{% endif %}
 {% endblock %}

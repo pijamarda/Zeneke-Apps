@@ -84,6 +84,8 @@ def result(request, game, vendor, model):
 @xframe_options_sameorigin
 def play(request, game, vendor, model):
     _, result = _result_or_404(game, vendor, model)
+    if not result.has_game:
+        raise Http404('This run produced no game')
     try:
         content = result.game_file.read_bytes()
     except OSError:

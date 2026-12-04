@@ -67,6 +67,10 @@ def result_event(model='claude-x', is_error=False, text='Done.', output_tokens=1
                            'claude-haiku-5-5': {'outputTokens': 10}}}
 
 
+OUTPUT_LIMIT_TEXT = ("API Error: Claude's response exceeded the 64000 output token maximum. "
+                     'To configure this behavior, set the CLAUDE_CODE_MAX_OUTPUT_TOKENS environment variable.')
+
+
 def clean_step(model='claude-x', html=GAME_HTML):
     return {'files': {'index.html': html}, 'events': [
         init_event(model=model),
@@ -166,6 +170,20 @@ class ConfigTests(SimpleTestCase):
         self.assertTrue(runs)
         self.assertTrue(all(r.runner == 'claude' and r.vendor == 'anthropic' for r in runs))
 
+    def test_shipped_pacman_runs_batches(self):
+        game_dir = Path(settings.BASE_DIR) / 'games' / 'library' / 'pacman'
+        runs = runner.load_runs(game_dir)
+        self.assertTrue(all(r.runner == 'claude' and r.vendor == 'anthropic' for r in runs))
+        for batch in ('b1', 'b2', 'b3', 'b4'):
+            models = [r.model for r in runner.select_runs(runs, batch=batch)]
+            self.assertTrue(models, batch)
+            self.assertFalse([m for m in models if m.startswith('claude-fable')], batch)
+        self.assertEqual([r.model for r in runner.select_runs(runs, batch='b3')],
+                         ['claude-opus-4-8', 'claude-opus-4-7', 'claude-opus-4-6'])
+        fable = [r.model for r in runs if r.model.startswith('claude-fable')]
+        self.assertTrue(fable)
+        self.assertTrue(all(r.batch == 'fable' for r in runs if r.model.startswith('claude-fable')))
+
 
 class ClaudeCommandTests(SimpleTestCase):
     def test_command_line_and_env(self):
@@ -208,6 +226,19 @@ class LogParsingTests(SimpleTestCase):
         self.assertTrue(log.is_error)
         self.assertIn('without a result', log.error_text)
         self.assertEqual(log.stats()['served_model'], 'claude-x')
+
+
+class ClassifyFailureTests(SimpleTestCase):
+    def test_model_failures(self):
+        self.assertEqual(runner.classify_failure(error_text=OUTPUT_LIMIT_TEXT), runner.OUTPUT_LIMIT)
+        self.assertEqual(runner.classify_failure(timed_out=True), runner.TIMEOUT)
+        self.assertEqual(runner.classify_failure(no_game=True), runner.NO_HTML)
+
+    def test_everything_else_is_infrastructure(self):
+        for text in ('Usage limit reached', 'Invalid API key · Please run /login',
+                     'authentication_error', 'model: claude-nope not found', 'something new', ''):
+            with self.subTest(text=text):
+                self.assertIsNone(runner.classify_failure(error_text=text))
 
 
 class AuditTests(SimpleTestCase):
@@ -261,6 +292,14 @@ class AuditTests(SimpleTestCase):
         log = runner.parse_claude_log(json.dumps(e) for e in [tool_event('Write', file_path='index.html')])
         self.assertTrue(runner.audit(log, self.workdir))
         self.assertEqual(runner.audit(runner.parse_claude_log([]), self.workdir), [])
+
+    def test_read_only_audit_rejects_writes(self):
+        log = runner.parse_claude_log(json.dumps(e) for e in [
+            init_event(tools=['Read']), tool_event('Write', file_path='index.html')])
+        self.assertEqual(runner.audit(log, self.workdir, allowed_tools=('Read',)), ['used tool Write'])
+        loaded_write = runner.parse_claude_log(json.dumps(e) for e in [init_event()])
+        self.assertIn('extra tools were loaded: Edit, Write',
+                      runner.audit(loaded_write, self.workdir, allowed_tools=('Read',)))
 
     def test_workdir_inside_repo_refused(self):
         with self.assertRaises(runner.ConfigError):
@@ -398,11 +437,19 @@ class CommandTests(LibraryFixture):
         self.assertNotIn('outcome', tomllib.loads((result_dir / 'meta.toml').read_text()))
 
     def test_failed_forced_rerun_keeps_old_result(self):
+        # A model failure on a forced rerun never replaces a real game...
         self.add_result('tetris', 'anthropic', 'model-a', html='old', meta='outcome = "broken"\n')
         self.set_scenario(**{'*': {'events': [init_event(), result_event(text='No game, sorry.')]}})
-        out, err = self.call('--only', 'model-a', '--force', expect_error=True)
-        self.assertIn('no index.html', out)
+        out, _ = self.call('--only', 'model-a', '--force')
+        self.assertIn('delivered no HTML', out)
+        self.assertIn('existing game was kept', out)
         result_dir = self.game_dir / 'anthropic' / 'model-a'
+        self.assertEqual((result_dir / 'index.html').read_text(), 'old')
+        self.assertEqual((result_dir / 'meta.toml').read_text(), 'outcome = "broken"\n')
+        # ...and neither does an infrastructure failure.
+        self.set_scenario(**{'*': {'events': [init_event(), result_event(is_error=True, text='Usage limit')],
+                                   'exit': 1}})
+        self.call('--only', 'model-a', '--force', expect_error=True)
         self.assertEqual((result_dir / 'index.html').read_text(), 'old')
         self.assertEqual((result_dir / 'meta.toml').read_text(), 'outcome = "broken"\n')
 
@@ -421,6 +468,50 @@ class CommandTests(LibraryFixture):
         self.assertTrue((self.game_dir / 'anthropic' / 'model-a' / 'index.html').exists())
         self.assertFalse((self.game_dir / 'anthropic' / 'model-b').exists())
 
+    def output_limit_step(self, tokens=64000):
+        return {'events': [init_event(), result_event(is_error=True, text=OUTPUT_LIMIT_TEXT,
+                                                      output_tokens=tokens)], 'exit': 1}
+
+    def test_output_limit_recorded_and_batch_continues(self):
+        self.set_scenario(**{'claude-a': self.output_limit_step(), 'claude-b': clean_step()})
+        out, err = self.call('--batch', 'b1')
+        self.assertIsNone(err)  # a model failure is a result, not an error
+        self.assertIn('broken', out)
+        self.assertIn('used up its output-token limit', out)
+        self.assertIn('recorded in meta.toml', out)
+        result_dir = self.game_dir / 'anthropic' / 'model-a'
+        self.assertFalse((result_dir / 'index.html').exists())
+        meta = tomllib.loads((result_dir / 'meta.toml').read_text())
+        self.assertEqual(meta['outcome'], 'broken')
+        self.assertEqual(meta['failure'], 'output_limit')
+        self.assertIn('exceeded the 64000 output token maximum', meta['failure_detail'])
+        self.assertEqual((meta['name'], meta['output_tokens'], meta['prompt_version']), ('Model A', 64000, 1))
+        self.assertTrue((self.game_dir / 'anthropic' / 'model-b' / 'index.html').exists())
+        self.assertEqual(list(self.runtmp.iterdir()), [])
+
+    def test_recorded_failure_skipped_and_listed(self):
+        self.set_scenario(**{'claude-a': self.output_limit_step(), 'claude-b': clean_step()})
+        self.call('--batch', 'b1')
+        out, _ = self.call('--list', '--batch', 'b1')
+        self.assertIn('broken (output_limit)', out)
+        out, _ = self.call('--batch', 'b1')
+        self.assertIn('already recorded as broken', out)
+        self.assertEqual(len(self.records()), 2)  # nothing ran the second time
+
+    def test_forced_rerun_replaces_failure_record(self):
+        self.set_scenario(**{'*': self.output_limit_step()})
+        self.call('--only', 'model-a')
+        meta_path = self.game_dir / 'anthropic' / 'model-a' / 'meta.toml'
+        # A new model failure replaces the old record...
+        self.set_scenario(**{'*': {'events': [init_event(), result_event(text='No game.')]}})
+        self.call('--only', 'model-a', '--force')
+        self.assertEqual(tomllib.loads(meta_path.read_text())['failure'], 'no_html')
+        # ...and a success replaces it with a real game.
+        self.set_scenario(**{'*': clean_step()})
+        self.call('--only', 'model-a', '--force')
+        self.assertNotIn('failure', tomllib.loads(meta_path.read_text()))
+        self.assertTrue((meta_path.parent / 'index.html').exists())
+
     def test_contaminated_run_not_saved(self):
         step = clean_step()
         step['events'].insert(1, tool_event('Read', file_path=str(self.root / 'arkanoid' / 'anthropic'
@@ -432,13 +523,19 @@ class CommandTests(LibraryFixture):
         self.assertFalse((self.game_dir / 'anthropic' / 'model-a').exists())
         self.assertEqual(len(list(self.runtmp.iterdir())), 1)  # kept for inspection
 
-    def test_timeout(self):
-        self.set_scenario(**{'*': {'sleep': 5}})
+    def test_timeout_is_recorded_and_batch_continues(self):
+        self.set_scenario(**{'claude-a': {'sleep': 5}, 'claude-b': clean_step()})
         (self.game_dir / 'runs.toml').write_text(
             RUNS_TOML.replace('timeout_minutes = 1', 'timeout_minutes = 0.01'))
-        out, err = self.call('--only', 'model-a', expect_error=True)
+        out, err = self.call('--batch', 'b1')
         self.assertIn('stopped after', out)
-        self.assertFalse((self.game_dir / 'anthropic' / 'model-a').exists())
+        self.assertIsNone(err)
+        result_dir = self.game_dir / 'anthropic' / 'model-a'
+        self.assertFalse((result_dir / 'index.html').exists())
+        meta = tomllib.loads((result_dir / 'meta.toml').read_text())
+        self.assertEqual((meta['outcome'], meta['failure']), ('broken', 'timeout'))
+        self.assertEqual(meta['timeout_minutes'], 0.01)
+        self.assertEqual(len(self.records()), 2)
 
     def test_success_without_init_is_not_saved(self):
         self.set_scenario(**{'*': {'files': {'index.html': GAME_HTML}, 'events': [result_event()]}})

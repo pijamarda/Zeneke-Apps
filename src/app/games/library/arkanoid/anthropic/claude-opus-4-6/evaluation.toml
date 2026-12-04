@@ -1,0 +1,197 @@
+# Written by evaluate_game_results. Values in meta.toml win over these in the gallery.
+evaluator_version = 1
+date = 2026-12-04
+prompt_version = 1
+judge_model = "claude-opus-5-5"
+judge_runner_version = "2.1.336 (Claude Code)"
+judge_cost_usd = 0.2132672
+judge_log = "/home/fgimenez/code/pijamarda-github/zeneke-apps/src/app/games/run-logs/arkanoid/judge-anthropic-claude-opus-4-6-20261204-163648.jsonl"
+rules_total = 20
+rules_met = 20
+rules_unknown = 0
+outcome = "first-try"
+
+[[rule]]
+number = 1
+pass = true
+source = "static"
+evidence = "static.no_external: not found in the code"
+
+[[rule]]
+number = 2
+pass = true
+source = "static"
+evidence = "static.no_storage: not found in the code"
+
+[[rule]]
+number = 3
+pass = true
+source = "judge"
+evidence = "The game has its own name, 'PRISM BREAK' (line 6, 01-start.png), a neon gradient look, and original layouts named Rows, Diamond and Cage (lines 122-155). No Arkanoid logo or art is used."
+
+[[rule]]
+number = 4
+pass = true
+source = "judge"
+evidence = "Logical size is W=480, H=640 (line 29). resize() (lines 40-48) scales by min(innerWidth/W, innerHeight/H) and multiplies the backing store by devicePixelRatio, and setTransform(bScale) is applied at line 419. 02-started.png shows the canvas letterboxed with the aspect ratio kept."
+
+[[rule]]
+number = 5
+pass = true
+source = "judge"
+evidence = "Arrow keys and A/D move the paddle (lines 270-271), mousemove sets ptrX (lines 211-213), and touchstart/touchmove follow the finger (lines 217-226). 03-moved.png shows the paddle moved right."
+
+[[rule]]
+number = 6
+pass = true
+source = "judge"
+evidence = "Space, mousedown and touchstart call action(), which launches stuck balls (lines 201, 215, 220, 231). P or Escape toggles pause (lines 202-206), and 04-paused.png shows the 'PAUSED' overlay."
+
+[[rule]]
+number = 7
+pass = true
+source = "judge"
+evidence = "Lines 305-308 set the angle to hit*MAX_ANG with hit clamped to ±0.95 and MAX_ANG=60°. A center hit goes straight up and edge hits go about 57° sideways, so the ball never travels horizontally; brick bounces also enforce MIN_VY (lines 344-349)."
+
+[[rule]]
+number = 8
+pass = true
+source = "judge"
+evidence = "Line 337 adds SPD_INC=4 to the ball speed on each breakable-brick hit, capped at SPD_MAX=540 (line 32), and line 339 renormalizes the velocity."
+
+[[rule]]
+number = 9
+pass = true
+source = "judge"
+evidence = "Movement is scaled by dt, which is capped at 0.05 (lines 578, 287). Each frame is split into substeps no longer than 0.75 of the ball radius (lines 288-294), with paddle and brick collision checked every substep, so fast balls cannot tunnel."
+
+[[rule]]
+number = 10
+pass = true
+source = "judge"
+evidence = "The three levels are string arrays in LEVELS (lines 122-155) with different layouts, and loadLvl parses them (lines 175-186)."
+
+[[rule]]
+number = 11
+pass = true
+source = "judge"
+evidence = "There are three brick types: '1' normal with 1 hp, '2' tough with 2 hp, and 'X' steel (lines 182-183). Tough bricks get crack lines after the first hit (lines 456-465), and steel bricks are ignored by the level-clear check (line 361)."
+
+[[rule]]
+number = 12
+pass = true
+source = "judge"
+evidence = "When only steel bricks remain, line 364 moves to the next level and shows a 2-second 'LEVEL N' overlay (line 531). After the last level the 'YOU WIN!' screen appears (lines 363, 530)."
+
+[[rule]]
+number = 13
+pass = true
+source = "judge"
+evidence = "Broken bricks have a 20% chance to drop a capsule (lines 379-388): W green, M orange or S blue. Catching it activates wide paddle, slow ball, or two extra balls for three in total (lines 390-405). 03-moved.png shows a blue 'S' capsule falling."
+
+[[rule]]
+number = 14
+pass = true
+source = "judge"
+evidence = "Lines 520-521 draw 'WIDE x.xs' and 'SLOW x.xs' countdowns in the HUD while those power-ups are active."
+
+[[rule]]
+number = 15
+pass = true
+source = "judge"
+evidence = "Lives start at 3 (line 193). A life is lost when every ball is gone (lines 355-358), and at 0 the 'GAME OVER' screen shows the score and 'Press SPACE or click to restart' (line 529). 03-moved.png shows 2 hearts after a lost ball."
+
+[[rule]]
+number = 16
+pass = true
+source = "judge"
+evidence = "The HUD draws score and lives every frame (lines 512-514, visible in 02-started.png). Normal bricks give 10 points and tough bricks give 25 (line 329)."
+
+[[rule]]
+number = 17
+pass = true
+source = "judge"
+evidence = "01-start.png shows the 'PRISM BREAK' title with the controls listed (drawStart, lines 534-559)."
+
+[[rule]]
+number = 18
+pass = true
+source = "judge"
+evidence = "The Web Audio beep() function plays sfx for paddle, brick, powerup and die (lines 65-84). M toggles mute (line 207), and the AudioContext is created only in initAudio, which input handlers call (lines 60-63, 200, 215, 218)."
+
+[[rule]]
+number = 19
+pass = true
+source = "judge"
+evidence = "There are particles on brick break (lines 89-96, 327), screen shake (lines 118, 332, 422-426), and a ball trail (lines 491-498), which is visible in 02-started.png."
+
+[[rule]]
+number = 20
+pass = true
+source = "judge"
+evidence = "A top comment lists the controls (lines 16-25), and the code is divided into labelled sections (AUDIO, LEVELS, INPUT, COLLISION, and so on) with clear functions."
+
+[[check]]
+id = "static.no_storage"
+status = "pass"
+evidence = "not found in the code"
+
+[[check]]
+id = "static.no_external"
+status = "pass"
+evidence = "not found in the code"
+
+[[check]]
+id = "static.web_audio"
+status = "pass"
+evidence = "line 61: if (!ac) ac = new (AudioContext || webkitAudioContext)();"
+
+[[check]]
+id = "static.canvas"
+status = "pass"
+evidence = "line 14: <canvas id=\"c\"></canvas>"
+
+[[check]]
+id = "smoke.loads"
+status = "pass"
+evidence = "no uncaught errors or blocked requests"
+
+[[check]]
+id = "smoke.draws"
+status = "pass"
+evidence = "start screen shows 9+ colours"
+
+[[check]]
+id = "smoke.reacts"
+status = "pass"
+evidence = "the picture changed after start and arrow input"
+
+[[check]]
+id = "play.hook_shape"
+status = "fail"
+evidence = "window.gameState is not exposed"
+
+[[check]]
+id = "play.start_to_playing"
+status = "skip"
+evidence = "no window.gameState"
+
+[[check]]
+id = "play.pause"
+status = "skip"
+evidence = "no window.gameState"
+
+[[check]]
+id = "play.moves"
+status = "skip"
+evidence = "no window.gameState"
+
+[[check]]
+id = "play.eats_dots"
+status = "skip"
+evidence = "no window.gameState"
+
+[[check]]
+id = "play.enemies_leave_pen"
+status = "skip"
+evidence = "no window.gameState"

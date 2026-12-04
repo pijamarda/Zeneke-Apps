@@ -1,0 +1,223 @@
+# Written by evaluate_game_results. Values in meta.toml win over these in the gallery.
+evaluator_version = 1
+date = 2026-12-04
+prompt_version = 1
+rules_total = 25
+rules_met = 3
+rules_unknown = 22
+outcome = "first-try"
+
+[[rule]]
+number = 1
+pass = true
+source = "static"
+evidence = "static.no_external: not found in the code"
+
+[[rule]]
+number = 2
+pass = true
+source = "static"
+evidence = "static.no_storage: not found in the code"
+
+[[rule]]
+number = 3
+pass = "unknown"
+source = "none"
+evidence = "not decided: no judge ran"
+
+[[rule]]
+number = 4
+pass = "unknown"
+source = "none"
+evidence = "not decided: no judge ran"
+
+[[rule]]
+number = 5
+pass = "unknown"
+source = "none"
+evidence = "not decided: no judge ran"
+
+[[rule]]
+number = 6
+pass = "unknown"
+source = "none"
+evidence = "not decided: no judge ran"
+
+[[rule]]
+number = 7
+pass = "unknown"
+source = "none"
+evidence = "not decided: no judge ran"
+
+[[rule]]
+number = 8
+pass = "unknown"
+source = "none"
+evidence = "not decided: no judge ran"
+
+[[rule]]
+number = 9
+pass = "unknown"
+source = "none"
+evidence = "not decided: no judge ran"
+
+[[rule]]
+number = 10
+pass = "unknown"
+source = "none"
+evidence = "not decided: no judge ran"
+
+[[rule]]
+number = 11
+pass = "unknown"
+source = "none"
+evidence = "not decided: no judge ran"
+
+[[rule]]
+number = 12
+pass = "unknown"
+source = "none"
+evidence = "not decided: no judge ran"
+
+[[rule]]
+number = 13
+pass = "unknown"
+source = "none"
+evidence = "not decided: no judge ran"
+
+[[rule]]
+number = 14
+pass = "unknown"
+source = "none"
+evidence = "not decided: no judge ran"
+
+[[rule]]
+number = 15
+pass = "unknown"
+source = "none"
+evidence = "not decided: no judge ran"
+
+[[rule]]
+number = 16
+pass = "unknown"
+source = "none"
+evidence = "not decided: no judge ran"
+
+[[rule]]
+number = 17
+pass = "unknown"
+source = "none"
+evidence = "not decided: no judge ran"
+
+[[rule]]
+number = 18
+pass = "unknown"
+source = "none"
+evidence = "not decided: no judge ran"
+
+[[rule]]
+number = 19
+pass = "unknown"
+source = "none"
+evidence = "not decided: no judge ran"
+
+[[rule]]
+number = 20
+pass = "unknown"
+source = "none"
+evidence = "not decided: no judge ran"
+
+[[rule]]
+number = 21
+pass = "unknown"
+source = "none"
+evidence = "not decided: no judge ran"
+
+[[rule]]
+number = 22
+pass = "unknown"
+source = "none"
+evidence = "not decided: no judge ran"
+
+[[rule]]
+number = 23
+pass = "unknown"
+source = "none"
+evidence = "not decided: no judge ran"
+
+[[rule]]
+number = 24
+pass = "unknown"
+source = "none"
+evidence = "not decided: no judge ran"
+
+[[rule]]
+number = 25
+pass = true
+source = "play"
+evidence = "play.hook_shape: every field has an allowed value"
+
+[[check]]
+id = "static.no_storage"
+status = "pass"
+evidence = "not found in the code"
+
+[[check]]
+id = "static.no_external"
+status = "pass"
+evidence = "not found in the code"
+
+[[check]]
+id = "static.web_audio"
+status = "pass"
+evidence = "line 710: const AC = window.AudioContext || window.webkitAudioContext;"
+
+[[check]]
+id = "static.canvas"
+status = "pass"
+evidence = "line 14: <canvas id=\"game\" aria-label=\"Blobble Maze\"></canvas>"
+
+[[check]]
+id = "smoke.loads"
+status = "pass"
+evidence = "no uncaught errors or blocked requests"
+
+[[check]]
+id = "smoke.draws"
+status = "pass"
+evidence = "start screen shows 9+ colours"
+
+[[check]]
+id = "smoke.reacts"
+status = "pass"
+evidence = "the picture changed after start and arrow input"
+
+[[check]]
+id = "play.hook_shape"
+status = "pass"
+evidence = "every field has an allowed value"
+
+[[check]]
+id = "play.start_to_playing"
+status = "pass"
+evidence = "screen went from \"start\" to \"playing\""
+
+[[check]]
+id = "play.pause"
+status = "pass"
+evidence = "after P: 'paused', after P again: 'playing'"
+
+[[check]]
+id = "play.moves"
+status = "pass"
+evidence = "hero went from tile (13, 28) to (14, 28) holding ArrowRight"
+
+[[check]]
+id = "play.eats_dots"
+status = "pass"
+evidence = "dotsLeft went from 570 to 569"
+
+[[check]]
+id = "play.enemies_leave_pen"
+status = "pass"
+evidence = "enemy modes became ['scatter', 'pen', 'pen', 'pen']"
