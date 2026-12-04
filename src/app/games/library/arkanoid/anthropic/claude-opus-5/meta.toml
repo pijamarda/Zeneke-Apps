@@ -1,8 +1,15 @@
+# Written by run_game_models. Fill in outcome, rules_met and note after playing it.
 name = "Opus 5"
-date = 2026-12-02
+date = 2026-12-04
 prompt_version = 1
-outcome = "TBD"
-rules_met = 20
-note = "TBD"
-duration_seconds = 171         # model time from /cost (2m 51s)
-output_tokens = 11400        
+runner = "claude"
+runner_version = "2.1.336 (Claude Code)"
+model = "claude-opus-5"
+served_model = "claude-opus-5"
+api_seconds = 240
+output_tokens = 23232
+turns = 3
+cost_usd = 0.8779615
+max_output_tokens = 64000
+timeout_minutes = 45
+delivery = "file"

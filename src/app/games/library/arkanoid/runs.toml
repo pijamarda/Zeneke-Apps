@@ -11,9 +11,9 @@ timeout_minutes = 45       # a run that takes longer is stopped and fails
 
 # Batch b1: no result yet (claude-opus-5 has a meta.toml but no index.html)
 [[run]]
-model = "claude-haiku-5-5"
-slug = "claude-haiku-5-5"
-name = "Haiku 5.5"
+model = "claude-haiku-4-5"
+slug = "claude-haiku-4-5"
+name = "Haiku 4.5"
 batch = "b1"
 
 [[run]]
@@ -30,6 +30,12 @@ batch = "b1"
 
 
 # Batch done: already have a result (skipped unless --force)
+[[run]]
+model = "claude-haiku-5-5"
+slug = "claude-haiku-5-5"
+name = "Haiku 5.5"
+batch = "done"
+
 [[run]]
 model = "claude-sonnet-5-5"
 slug = "claude-sonnet-5-5"
