@@ -31,7 +31,7 @@
 
 ## 6. Real run on Fer's machine
 
-- [ ] 6.1 With Fer, run `--list` and then one cheap model (e.g. Haiku 5.5) for Arkanoid on Fer's machine. Verify that the result is saved with measurements, the audit passes, the temp folder is gone, the log is kept, and the game plays at `/games/arkanoid/` locally.
+- [x] 6.1 With Fer, run `--list` and then one cheap model (e.g. Haiku 5.5) for Arkanoid on Fer's machine. Verify that the result is saved with measurements, the audit passes, the temp folder is gone, the log is kept, and the game plays at `/games/arkanoid/` locally.
 
 ## Workflow follow-up
 
