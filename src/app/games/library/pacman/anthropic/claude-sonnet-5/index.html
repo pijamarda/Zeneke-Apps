@@ -1,0 +1,698 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Maze Muncher</title>
+<style>
+  html, body {
+    margin: 0; padding: 0; background: #000; height: 100%; overflow: hidden;
+    touch-action: none; -webkit-user-select: none; user-select: none;
+  }
+  #wrap {
+    width: 100%; height: 100%; display: flex; align-items: center; justify-content: center;
+  }
+  canvas {
+    background: #000; display: block; image-rendering: pixelated;
+  }
+</style>
+</head>
+<body>
+<div id="wrap"><canvas id="game"></canvas></div>
+<script>
+/*
+ * MAZE MUNCHER - controls
+ *   Arrow keys / WASD : move
+ *   Swipe              : move (touch screens)
+ *   P or Escape        : pause / resume
+ *   M                  : mute / unmute sound
+ *   Enter / tap        : start game, restart after game over
+ */
+(function(){
+"use strict";
+
+// ---------- Core constants ----------
+const TILE = 16, COLS = 28, ROWS = 36;
+const WIDTH = COLS * TILE, HEIGHT = ROWS * TILE;
+
+// ---------- Maze data (array of strings), built from symmetric pieces ----------
+const LEFT10  = "#.##.##.##";          // cols 0-9
+const RIGHT10 = "##.##.##.#";          // cols 18-27 (mirror of LEFT10)
+const MID_BLOCK      = "." + "#".repeat(2) + ".".repeat(2) + "#".repeat(2) + ".";   // cols10-17 normal block row
+const MID_PEN_TOP    = "#".repeat(3) + ".".repeat(2) + "#".repeat(3);               // gate opening
+const MID_PEN        = "#" + " ".repeat(6) + "#";                                   // pen interior
+const MID_PEN_BOTTOM = "#".repeat(8);                                                // sealed pen floor
+
+const BLOCK_ROW      = LEFT10 + MID_BLOCK + RIGHT10;
+const PEN_TOP_ROW     = LEFT10 + MID_PEN_TOP + RIGHT10;
+const PEN_ROW          = LEFT10 + MID_PEN + RIGHT10;
+const PEN_BOTTOM_ROW  = LEFT10 + MID_PEN_BOTTOM + RIGHT10;
+const OPEN_ROW   = "#" + ".".repeat(26) + "#";
+const PELLET_ROW = "#o" + ".".repeat(24) + "o#";
+const TUNNEL_ROW = " " + ".".repeat(26) + " ";
+const BORDER_ROW = "#".repeat(28);
+
+const MAZE = [
+  BORDER_ROW, OPEN_ROW, BLOCK_ROW, BLOCK_ROW, PELLET_ROW, BLOCK_ROW, BLOCK_ROW, OPEN_ROW,
+  BLOCK_ROW, BLOCK_ROW, PEN_TOP_ROW, PEN_ROW, PEN_ROW, PEN_ROW, PEN_BOTTOM_ROW,
+  BLOCK_ROW, BLOCK_ROW, OPEN_ROW, BLOCK_ROW, BLOCK_ROW, TUNNEL_ROW, BLOCK_ROW, BLOCK_ROW, OPEN_ROW,
+  BLOCK_ROW, BLOCK_ROW, BLOCK_ROW, BLOCK_ROW, OPEN_ROW, BLOCK_ROW, BLOCK_ROW, PELLET_ROW,
+  BLOCK_ROW, BLOCK_ROW, OPEN_ROW, BORDER_ROW
+];
+
+const PEN_CENTER = { col: 13, row: 12 };
+const EXIT_TARGET = { col: 13, row: 9 };
+const HERO_START = { col: 13, row: 23 };
+const TUNNEL_ROW_INDEX = 20;
+
+function isPenTile(col, row) {
+  return row >= 10 && row <= 14 && col >= 10 && col <= 17;
+}
+
+// ---------- Mutable maze state ----------
+let cells = [];
+let totalDots = 0, dotsEatenThisLevel = 0;
+
+function countDots() {
+  let n = 0;
+  for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
+    const ch = cells[r][c];
+    if (ch === '.' || ch === 'o') n++;
+  }
+  return n;
+}
+function dotsLeftCount() { return countDots(); }
+
+// ---------- Direction helpers ----------
+const DIRS = { up:{x:0,y:-1}, down:{x:0,y:1}, left:{x:-1,y:0}, right:{x:1,y:0}, none:{x:0,y:0} };
+function dirName(v) {
+  if (v.x === 0 && v.y === -1) return 'up';
+  if (v.x === 0 && v.y === 1) return 'down';
+  if (v.x === -1 && v.y === 0) return 'left';
+  if (v.x === 1 && v.y === 0) return 'right';
+  return 'none';
+}
+function clampTile(c, r) { return { col: Math.max(0, Math.min(COLS-1, c)), row: Math.max(0, Math.min(ROWS-1, r)) }; }
+
+// ---------- Entities ----------
+const hero = { px: HERO_START.col*TILE, py: HERO_START.row*TILE, dir: {x:0,y:0}, nextDir: {x:0,y:0}, mouthAngle: 0.5, animT: 0 };
+
+const GHOST_DEFS = [
+  { name:"Prowler", personality:"direct", color:"#ff3b3b", corner:{col:26,row:1},  start:{col:13,row:12}, release:0.5 },
+  { name:"Flicker", personality:"ambush", color:"#ffa23c", corner:{col:1, row:1},  start:{col:14,row:12}, release:4   },
+  { name:"Mirage",  personality:"vector", color:"#b36bff", corner:{col:26,row:34}, start:{col:12,row:12}, release:9   },
+  { name:"Drifter", personality:"shy",    color:"#33e0b4", corner:{col:1, row:34}, start:{col:15,row:12}, release:15  }
+];
+let ghosts = GHOST_DEFS.map(def => ({
+  def, px: def.start.col*TILE, py: def.start.row*TILE,
+  dir: {x:0,y:-1}, mode: "pen", leavingPen: false, releaseTimer: def.release
+}));
+
+// ---------- Game state ----------
+let gameScreen = "start"; // start|playing|paused|dying|levelclear|gameover
+let score = 0, highScore = 0, lives = 3, level = 1;
+let chainIndex = 0;
+const CHAIN_SCORES = [200, 400, 800, 1600];
+
+let ghostSpeedBase = 72, heroSpeed = 84;
+let frightenedDuration = 8, frightenedTimer = 0;
+
+const SCHEDULE = [
+  { mode:"scatter", time:7 }, { mode:"chase", time:20 },
+  { mode:"scatter", time:7 }, { mode:"chase", time:20 },
+  { mode:"scatter", time:5 }, { mode:"chase", time:999999 }
+];
+let scheduleIndex = 0, globalMode = "scatter", modeTimer = SCHEDULE[0].time;
+
+let dyingTimer = 0, levelClearTimer = 0, levelIntroTimer = 0;
+
+let bonus = { active:false, col:13, row:15, timer:0, spawnedCount:0 };
+const BONUS_SCORE = 300, BONUS_SHOW_TIME = 8;
+
+// ---------- Audio ----------
+let audioCtx = null, muted = false, dotToneToggle = false;
+function initAudio() {
+  if (!audioCtx) {
+    try { audioCtx = new (window.AudioContext || window.webkitAudioContext)(); }
+    catch (e) { audioCtx = null; }
+  }
+}
+function beep(freqStart, freqEnd, duration, type, vol) {
+  if (!audioCtx || muted) return;
+  const t = audioCtx.currentTime;
+  const osc = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+  osc.type = type;
+  osc.frequency.setValueAtTime(freqStart, t);
+  osc.frequency.linearRampToValueAtTime(freqEnd, t + duration);
+  gain.gain.setValueAtTime(vol, t);
+  gain.gain.linearRampToValueAtTime(0.0001, t + duration);
+  osc.connect(gain); gain.connect(audioCtx.destination);
+  osc.start(t); osc.stop(t + duration);
+}
+function sfxDot() { dotToneToggle = !dotToneToggle; beep(dotToneToggle?880:660, dotToneToggle?880:660, 0.05, 'square', 0.05); }
+function sfxPellet() { beep(220, 70, 0.3, 'sawtooth', 0.13); }
+function sfxEatGhost() { beep(260, 900, 0.22, 'square', 0.14); }
+function sfxDeath() { beep(400, 50, 0.9, 'sawtooth', 0.18); }
+
+// ---------- Movement engine ----------
+function remainingInTile(pos, d) {
+  const m = ((pos % TILE) + TILE) % TILE;
+  if (d > 0) return m === 0 ? TILE : TILE - m;
+  if (d < 0) return m === 0 ? TILE : m;
+  return TILE;
+}
+function moveEntity(e, dt, speed, chooseDirFn) {
+  let dist = speed * dt;
+  let guard = 0;
+  while (dist > 0 && guard++ < 50) {
+    const alignedX = ((e.px % TILE) + TILE) % TILE === 0;
+    const alignedY = ((e.py % TILE) + TILE) % TILE === 0;
+    if (alignedX && alignedY) {
+      e.dir = chooseDirFn();
+    }
+    if (e.dir.x === 0 && e.dir.y === 0) break;
+    const axisPos = e.dir.x !== 0 ? e.px : e.py;
+    const d = e.dir.x !== 0 ? e.dir.x : e.dir.y;
+    const rem = remainingInTile(axisPos, d);
+    const step = Math.min(dist, rem);
+    e.px += e.dir.x * step;
+    e.py += e.dir.y * step;
+    dist -= step;
+    if (e.px < 0) e.px += WIDTH;
+    if (e.px >= WIDTH) e.px -= WIDTH;
+  }
+}
+
+function wallAt(col, row) {
+  const c = ((col % COLS) + COLS) % COLS;
+  if (row < 0 || row >= ROWS) return true;
+  return cells[row][c] === '#';
+}
+function canMoveHero(col, row, dir) {
+  if (dir.x === 0 && dir.y === 0) return false;
+  const nc = ((col + dir.x) % COLS + COLS) % COLS, nr = row + dir.y;
+  if (wallAt(nc, nr)) return false;
+  if (isPenTile(nc, nr)) return false;
+  return true;
+}
+function canMoveGhost(col, row, dir, g) {
+  const nc = ((col + dir.x) % COLS + COLS) % COLS, nr = row + dir.y;
+  if (wallAt(nc, nr)) return false;
+  if (isPenTile(nc, nr) && !(g.leavingPen || g.mode === "eaten" || g.mode === "pen")) return false;
+  return true;
+}
+
+function heroChooseDir() {
+  const col = Math.round(hero.px / TILE), row = Math.round(hero.py / TILE);
+  if (canMoveHero(col, row, hero.nextDir)) return hero.nextDir;
+  if (canMoveHero(col, row, hero.dir)) return hero.dir;
+  return { x: 0, y: 0 };
+}
+
+function getGhostTarget(g) {
+  if (g.mode === "scatter") return g.def.corner;
+  if (g.mode === "eaten") return PEN_CENTER;
+  const heroCol = Math.round(hero.px / TILE), heroRow = Math.round(hero.py / TILE);
+  switch (g.def.personality) {
+    case "direct": return { col: heroCol, row: heroRow };
+    case "ambush": {
+      const v = hero.dir;
+      return clampTile(heroCol + v.x * 4, heroRow + v.y * 4);
+    }
+    case "vector": {
+      const p = ghosts[0];
+      const pc = Math.round(p.px / TILE), pr = Math.round(p.py / TILE);
+      return clampTile(heroCol * 2 - pc, heroRow * 2 - pr);
+    }
+    case "shy": {
+      const gc = Math.round(g.px / TILE), gr = Math.round(g.py / TILE);
+      const dist = Math.hypot(gc - heroCol, gr - heroRow);
+      return dist > 8 ? { col: heroCol, row: heroRow } : g.def.corner;
+    }
+  }
+  return { col: heroCol, row: heroRow };
+}
+
+const ALL_DIRS = [DIRS.up, DIRS.down, DIRS.left, DIRS.right];
+function ghostChooseDir(g) {
+  const col = Math.round(g.px / TILE), row = Math.round(g.py / TILE);
+  let opts = ALL_DIRS.filter(d => canMoveGhost(col, row, d, g) && !(d.x === -g.dir.x && d.y === -g.dir.y));
+  if (opts.length === 0) opts = ALL_DIRS.filter(d => canMoveGhost(col, row, d, g));
+  if (opts.length === 0) return { x: 0, y: 0 };
+  if (g.mode === "frightened") return opts[Math.floor(Math.random() * opts.length)];
+  const target = g.leavingPen ? EXIT_TARGET : getGhostTarget(g);
+  let best = opts[0], bestDist = Infinity;
+  for (const d of opts) {
+    const nx = col + d.x, ny = row + d.y;
+    const dd = (nx - target.col) * (nx - target.col) + (ny - target.row) * (ny - target.row);
+    if (dd < bestDist) { bestDist = dd; best = d; }
+  }
+  return best;
+}
+
+// ---------- Level / game setup ----------
+function setupLevelData() {
+  cells = MAZE.map(row => row.split(''));
+  totalDots = countDots();
+  dotsEatenThisLevel = 0;
+  bonus = { active:false, col:13, row:15, timer:0, spawnedCount:0 };
+}
+function resetPositions() {
+  hero.px = HERO_START.col * TILE; hero.py = HERO_START.row * TILE;
+  hero.dir = { x:0, y:0 }; hero.nextDir = { x:0, y:0 };
+  ghosts.forEach(g => {
+    g.px = g.def.start.col * TILE; g.py = g.def.start.row * TILE;
+    g.dir = { x:0, y:-1 }; g.mode = "pen"; g.leavingPen = false; g.releaseTimer = g.def.release;
+  });
+  chainIndex = 0;
+  frightenedTimer = 0;
+  scheduleIndex = 0; globalMode = SCHEDULE[0].mode; modeTimer = SCHEDULE[0].time;
+}
+function setupLevel() {
+  setupLevelData();
+  resetPositions();
+  ghostSpeedBase = 72 + Math.min(level - 1, 5) * 3;
+  frightenedDuration = Math.max(2, 8 - (level - 1) * 0.5);
+  levelIntroTimer = 1.5;
+}
+function startGame() {
+  level = 1; score = 0; lives = 3;
+  setupLevel();
+  gameScreen = "playing";
+}
+function restartGame() { startGame(); }
+
+setupLevelData();
+
+// ---------- Update logic ----------
+function eatAtHeroTile() {
+  const alignedX = ((hero.px % TILE) + TILE) % TILE === 0;
+  const alignedY = ((hero.py % TILE) + TILE) % TILE === 0;
+  if (!alignedX || !alignedY) return;
+  const col = hero.px / TILE, row = hero.py / TILE;
+  const ch = cells[row][col];
+  if (ch === '.') {
+    cells[row][col] = ' '; score += 10; dotsEatenThisLevel++; sfxDot();
+  } else if (ch === 'o') {
+    cells[row][col] = ' '; score += 50; dotsEatenThisLevel++;
+    frightenedTimer = frightenedDuration; chainIndex = 0;
+    ghosts.forEach(g => { if (g.mode === "scatter" || g.mode === "chase") g.mode = "frightened"; });
+    sfxPellet();
+  }
+  if (bonus.active && col === bonus.col && row === bonus.row) {
+    score += BONUS_SCORE; bonus.active = false; sfxEatGhost();
+  }
+  if (score > highScore) highScore = score;
+}
+
+function updateHero(dt) {
+  moveEntity(hero, dt, heroSpeed, heroChooseDir);
+  hero.animT += dt * (hero.dir.x !== 0 || hero.dir.y !== 0 ? 10 : 0);
+  hero.mouthAngle = 0.12 + Math.abs(Math.sin(hero.animT)) * 0.55;
+  eatAtHeroTile();
+}
+
+function updateGhosts(dt) {
+  ghosts.forEach(g => {
+    if (g.mode === "pen") {
+      g.releaseTimer -= dt;
+      if (g.releaseTimer <= 0) { g.mode = globalMode; g.leavingPen = true; }
+      return;
+    }
+    let speed = ghostSpeedBase;
+    if (g.mode === "frightened") speed = 48;
+    else if (g.mode === "eaten") speed = 160;
+    const tileRow = Math.round(g.py / TILE);
+    if (tileRow === TUNNEL_ROW_INDEX) speed *= 0.5;
+    moveEntity(g, dt, speed, () => ghostChooseDir(g));
+    const col = Math.round(g.px / TILE), row = Math.round(g.py / TILE);
+    if (g.leavingPen && col === EXIT_TARGET.col && row === EXIT_TARGET.row) g.leavingPen = false;
+    if (g.mode === "eaten" && col === PEN_CENTER.col && row === PEN_CENTER.row) {
+      g.mode = "pen"; g.releaseTimer = 3;
+    }
+  });
+}
+
+function updateTimers(dt) {
+  if (frightenedTimer > 0) {
+    frightenedTimer -= dt;
+    if (frightenedTimer <= 0) {
+      frightenedTimer = 0;
+      ghosts.forEach(g => { if (g.mode === "frightened") g.mode = globalMode; });
+    }
+  } else {
+    modeTimer -= dt;
+    if (modeTimer <= 0) {
+      scheduleIndex = Math.min(scheduleIndex + 1, SCHEDULE.length - 1);
+      globalMode = SCHEDULE[scheduleIndex].mode;
+      modeTimer = SCHEDULE[scheduleIndex].time;
+      ghosts.forEach(g => {
+        if (g.mode === "scatter" || g.mode === "chase") {
+          g.mode = globalMode;
+          g.dir = { x: -g.dir.x, y: -g.dir.y };
+        }
+      });
+    }
+  }
+}
+
+function updateBonus(dt) {
+  if (!bonus.active && bonus.spawnedCount < 2 && totalDots > 0) {
+    const threshold = bonus.spawnedCount === 0 ? 0.3 : 0.7;
+    if (dotsEatenThisLevel >= threshold * totalDots) {
+      bonus.active = true; bonus.timer = BONUS_SHOW_TIME; bonus.spawnedCount++;
+    }
+  }
+  if (bonus.active) {
+    bonus.timer -= dt;
+    if (bonus.timer <= 0) bonus.active = false;
+  }
+}
+
+function checkCollisions() {
+  for (const g of ghosts) {
+    if (g.mode === "pen" || g.mode === "eaten") continue;
+    const dist = Math.hypot(hero.px - g.px, hero.py - g.py);
+    if (dist < 10) {
+      if (g.mode === "frightened") {
+        g.mode = "eaten";
+        score += CHAIN_SCORES[chainIndex];
+        chainIndex = Math.min(chainIndex + 1, CHAIN_SCORES.length - 1);
+        if (score > highScore) highScore = score;
+        sfxEatGhost();
+      } else {
+        gameScreen = "dying"; dyingTimer = 1.3; sfxDeath();
+        return;
+      }
+    }
+  }
+}
+
+function finishDeath() {
+  lives--;
+  if (lives <= 0) {
+    gameScreen = "gameover";
+  } else {
+    resetPositions();
+    gameScreen = "playing";
+  }
+}
+
+function update(dt) {
+  if (gameScreen === "playing") {
+    if (levelIntroTimer > 0) {
+      levelIntroTimer -= dt;
+      return;
+    }
+    updateHero(dt);
+    updateGhosts(dt);
+    updateTimers(dt);
+    updateBonus(dt);
+    checkCollisions();
+    if (gameScreen === "playing" && dotsLeftCount() === 0) {
+      gameScreen = "levelclear"; levelClearTimer = 2;
+    }
+  } else if (gameScreen === "dying") {
+    dyingTimer -= dt;
+    if (dyingTimer <= 0) finishDeath();
+  } else if (gameScreen === "levelclear") {
+    levelClearTimer -= dt;
+    if (levelClearTimer <= 0) { level++; setupLevel(); gameScreen = "playing"; }
+  }
+}
+
+// ---------- Input ----------
+const KEY_DIR = {
+  ArrowUp:"up", ArrowDown:"down", ArrowLeft:"left", ArrowRight:"right",
+  w:"up", s:"down", a:"left", d:"right", W:"up", S:"down", A:"left", D:"right"
+};
+function handleDirInput(name) {
+  hero.nextDir = DIRS[name];
+  if (gameScreen === "start") startGame();
+  else if (gameScreen === "gameover") restartGame();
+}
+function togglePause() {
+  if (gameScreen === "playing") gameScreen = "paused";
+  else if (gameScreen === "paused") gameScreen = "playing";
+}
+window.addEventListener('keydown', (e) => {
+  if (!audioCtx) initAudio();
+  const k = e.key;
+  if (k === 'p' || k === 'P' || k === 'Escape') { togglePause(); e.preventDefault(); return; }
+  if (k === 'm' || k === 'M') { muted = !muted; return; }
+  if (k === 'Enter') {
+    if (gameScreen === "start") startGame();
+    else if (gameScreen === "gameover") restartGame();
+    return;
+  }
+  const d = KEY_DIR[k];
+  if (d) { handleDirInput(d); e.preventDefault(); }
+}, { passive: false });
+
+let touchStart = null;
+const canvas = document.getElementById('game');
+canvas.addEventListener('touchstart', (e) => {
+  if (!audioCtx) initAudio();
+  const t = e.touches[0];
+  touchStart = { x: t.clientX, y: t.clientY };
+  if (gameScreen === "start") startGame();
+  else if (gameScreen === "gameover") restartGame();
+}, { passive: true });
+canvas.addEventListener('touchend', (e) => {
+  if (!touchStart) return;
+  const t = e.changedTouches[0];
+  const dx = t.clientX - touchStart.x, dy = t.clientY - touchStart.y;
+  if (Math.max(Math.abs(dx), Math.abs(dy)) > 20) {
+    if (Math.abs(dx) > Math.abs(dy)) handleDirInput(dx > 0 ? 'right' : 'left');
+    else handleDirInput(dy > 0 ? 'down' : 'up');
+  }
+  touchStart = null;
+}, { passive: true });
+canvas.addEventListener('click', () => {
+  if (!audioCtx) initAudio();
+  if (gameScreen === "start") startGame();
+  else if (gameScreen === "gameover") restartGame();
+});
+
+// ---------- Rendering ----------
+const ctx = canvas.getContext('2d');
+const dpr = window.devicePixelRatio || 1;
+canvas.width = WIDTH * dpr; canvas.height = HEIGHT * dpr;
+ctx.scale(dpr, dpr);
+
+function resize() {
+  const scale = Math.min(window.innerWidth / WIDTH, window.innerHeight / HEIGHT);
+  canvas.style.width = Math.max(1, Math.floor(WIDTH * scale)) + 'px';
+  canvas.style.height = Math.max(1, Math.floor(HEIGHT * scale)) + 'px';
+}
+window.addEventListener('resize', resize);
+resize();
+
+function drawWalls() {
+  ctx.fillStyle = '#2233ff';
+  for (let r = 0; r < ROWS; r++) {
+    for (let c = 0; c < COLS; c++) {
+      if (cells[r][c] === '#') {
+        const x = c * TILE + 1, y = r * TILE + 1, w = TILE - 2, h = TILE - 2;
+        ctx.beginPath();
+        if (ctx.roundRect) ctx.roundRect(x, y, w, h, 3); else ctx.rect(x, y, w, h);
+        ctx.fill();
+      }
+    }
+  }
+}
+function drawDotsAndPellets() {
+  for (let r = 0; r < ROWS; r++) {
+    for (let c = 0; c < COLS; c++) {
+      const ch = cells[r][c];
+      if (ch === '.') {
+        ctx.fillStyle = '#ffce9e';
+        ctx.beginPath(); ctx.arc(c * TILE + 8, r * TILE + 8, 2, 0, Math.PI * 2); ctx.fill();
+      } else if (ch === 'o') {
+        const pulse = 1 + Math.sin(performance.now() / 150) * 0.6;
+        ctx.fillStyle = '#fff6b0';
+        ctx.beginPath(); ctx.arc(c * TILE + 8, r * TILE + 8, 4.5 + pulse, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+  }
+}
+function drawBonus() {
+  if (!bonus.active) return;
+  const x = bonus.col * TILE + 8, y = bonus.row * TILE + 8;
+  const blink = Math.floor(performance.now() / 120) % 2 === 0;
+  ctx.fillStyle = blink ? '#ff5bd6' : '#ffffff';
+  ctx.beginPath();
+  ctx.moveTo(x, y - 7); ctx.lineTo(x + 6, y); ctx.lineTo(x, y + 7); ctx.lineTo(x - 6, y);
+  ctx.closePath(); ctx.fill();
+}
+function drawHero() {
+  const cx = hero.px + 8, cy = hero.py + 8;
+  const angle = { right:0, down:Math.PI/2, left:Math.PI, up:-Math.PI/2 }[dirName(hero.dir)] ?? 0;
+  const open = hero.mouthAngle;
+  ctx.fillStyle = '#ffd400';
+  ctx.beginPath();
+  ctx.moveTo(cx, cy);
+  ctx.arc(cx, cy, 7, angle + open, angle - open + Math.PI * 2, false);
+  ctx.closePath();
+  ctx.fill();
+}
+function drawHeroDying() {
+  const cx = hero.px + 8, cy = hero.py + 8;
+  const progress = 1 - Math.max(0, dyingTimer) / 1.3;
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(progress * Math.PI * 4);
+  ctx.beginPath();
+  ctx.arc(0, 0, 7 * (1 - progress), Math.PI * 0.15, Math.PI * 1.85);
+  ctx.lineTo(0, 0);
+  ctx.closePath();
+  ctx.fillStyle = '#ffd400';
+  ctx.fill();
+  ctx.restore();
+}
+function ghostPath(cx, cy) {
+  ctx.beginPath();
+  ctx.moveTo(cx - 7, cy + 7);
+  ctx.lineTo(cx - 7, cy - 1);
+  ctx.arc(cx, cy - 1, 7, Math.PI, 0, false);
+  ctx.lineTo(cx + 7, cy + 7);
+  ctx.lineTo(cx + 3.5, cy + 3.5);
+  ctx.lineTo(cx, cy + 7);
+  ctx.lineTo(cx - 3.5, cy + 3.5);
+  ctx.closePath();
+}
+function drawGhost(g) {
+  const cx = g.px + 8, cy = g.py + 8;
+  if (g.mode !== "eaten") {
+    let color = g.def.color;
+    if (g.mode === "frightened") {
+      const flashing = frightenedTimer < 2;
+      const whiteFlash = flashing && Math.floor(performance.now() / 150) % 2 === 0;
+      color = whiteFlash ? '#f2f2f2' : '#2a3bdc';
+    }
+    ghostPath(cx, cy);
+    ctx.fillStyle = color;
+    ctx.fill();
+  }
+  // eyes
+  const dx = g.dir.x, dy = g.dir.y;
+  const ex = dx * 1.6, ey = dy * 1.6;
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath(); ctx.ellipse(cx - 3 + ex*0.3, cy - 2 + ey*0.3, 2.3, 2.6, 0, 0, Math.PI*2); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(cx + 3 + ex*0.3, cy - 2 + ey*0.3, 2.3, 2.6, 0, 0, Math.PI*2); ctx.fill();
+  const pupilColor = g.mode === "frightened" ? '#2a3bdc' : '#17204a';
+  ctx.fillStyle = pupilColor;
+  ctx.beginPath(); ctx.arc(cx - 3 + ex, cy - 2 + ey, 1.1, 0, Math.PI*2); ctx.fill();
+  ctx.beginPath(); ctx.arc(cx + 3 + ex, cy - 2 + ey, 1.1, 0, Math.PI*2); ctx.fill();
+}
+function drawHUD() {
+  ctx.fillStyle = 'rgba(0,0,0,0.6)';
+  ctx.fillRect(0, 0, WIDTH, 16);
+  ctx.fillRect(0, HEIGHT - 16, WIDTH, 16);
+  ctx.font = '11px monospace';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#ffffff';
+  ctx.textAlign = 'left';
+  ctx.fillText('SCORE ' + score, 4, 8);
+  ctx.textAlign = 'center';
+  ctx.fillText('HIGH ' + highScore, WIDTH/2, 8);
+  ctx.textAlign = 'right';
+  ctx.fillText('LEVEL ' + level, WIDTH - 4, 8);
+  ctx.textAlign = 'left';
+  for (let i = 0; i < lives; i++) {
+    const x = 8 + i * 16, y = HEIGHT - 8;
+    ctx.fillStyle = '#ffd400';
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.arc(x, y, 6, 0.35 * Math.PI, 1.85 * Math.PI);
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.textAlign = 'right';
+  ctx.fillStyle = muted ? '#ff6666' : '#8899cc';
+  ctx.fillText(muted ? 'MUTED (M)' : 'M: mute', WIDTH - 4, HEIGHT - 8);
+}
+function dim(a) { ctx.fillStyle = 'rgba(0,0,0,' + (a===undefined?0.55:a) + ')'; ctx.fillRect(0, 0, WIDTH, HEIGHT); }
+function centerText(text, y, size, color) {
+  ctx.fillStyle = color; ctx.font = 'bold ' + size + 'px monospace';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText(text, WIDTH / 2, y);
+}
+function drawOverlay() {
+  if (gameScreen === "start") {
+    dim();
+    centerText('MAZE MUNCHER', 70, 26, '#ffd400');
+    centerText('an original maze-chase game', 96, 12, '#cfd8ff');
+    const lines = [
+      'Arrows / WASD to move',
+      'Swipe on touch screens',
+      'P or Esc: pause   M: mute',
+      '',
+      'Eat every dot to clear the level.',
+      'Power pellets let you eat the enemies!',
+      '',
+      'Press any arrow key, WASD, Enter, or tap to start'
+    ];
+    let y = 190;
+    for (const l of lines) { centerText(l, y, 12, '#e8ecff'); y += 20; }
+  } else if (gameScreen === "paused") {
+    dim();
+    centerText('PAUSED', HEIGHT/2 - 20, 28, '#ffd400');
+    centerText('Press P or Esc to resume', HEIGHT/2 + 14, 13, '#fff');
+  } else if (gameScreen === "levelclear") {
+    dim();
+    centerText('LEVEL CLEAR!', HEIGHT/2 - 16, 26, '#80ff9e');
+    centerText('Score: ' + score, HEIGHT/2 + 16, 15, '#fff');
+  } else if (gameScreen === "gameover") {
+    dim();
+    centerText('GAME OVER', HEIGHT/2 - 30, 30, '#ff5b5b');
+    centerText('Final Score: ' + score, HEIGHT/2 + 4, 15, '#fff');
+    centerText('High Score: ' + highScore, HEIGHT/2 + 26, 13, '#cfd8ff');
+    centerText('Press Enter or tap to restart', HEIGHT/2 + 54, 13, '#cfd8ff');
+  }
+  if (gameScreen === "playing" && levelIntroTimer > 0) {
+    dim(0.35);
+    centerText('LEVEL ' + level, HEIGHT/2, 28, '#ffd400');
+  }
+}
+function render() {
+  ctx.fillStyle = '#000';
+  ctx.fillRect(0, 0, WIDTH, HEIGHT);
+  drawWalls();
+  drawDotsAndPellets();
+  drawBonus();
+  ghosts.forEach(drawGhost);
+  if (gameScreen === "dying") drawHeroDying(); else drawHero();
+  drawHUD();
+  drawOverlay();
+}
+
+function publishGameState() {
+  window.gameState = {
+    screen: gameScreen,
+    score, highScore, lives, level,
+    dotsLeft: dotsLeftCount(),
+    hero: { col: Math.round(hero.px / TILE), row: Math.round(hero.py / TILE), dir: dirName(hero.dir) },
+    enemies: ghosts.map(g => ({ col: Math.round(g.px / TILE), row: Math.round(g.py / TILE), mode: g.mode }))
+  };
+}
+
+// ---------- Main loop ----------
+let lastTime = 0;
+function frame(ts) {
+  if (!lastTime) lastTime = ts;
+  let dt = (ts - lastTime) / 1000;
+  lastTime = ts;
+  if (dt > 0.05) dt = 0.05;
+  update(dt);
+  render();
+  publishGameState();
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+})();
+</script>
+</body>
+</html>

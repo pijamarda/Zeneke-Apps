@@ -5,3 +5,7 @@ outcome = "first-try"          # change if you had to ask for a fix
 duration_seconds = 266         # model time from /cost (4m 26s)
 output_tokens = 22000          # /cost showed 22.0k
 note = "Wrote ~903 lines in one go."   
+
+# Estimated, not measured: output_tokens at $25/MTok, plus the input overhead of the logged runs
+# (~28k tokens written to the 1-hour cache at 2x the $5/MTok input price, ~35k read at 0.1x).
+cost_usd_estimated = 0.85

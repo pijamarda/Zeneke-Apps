@@ -70,14 +70,36 @@ class Result:
     # A failed run recorded by run_game_models: there is no game file.
     failure: str = ''
     failure_detail: str = ''
+    # Measurements written by run_game_models; missing for results added by hand.
+    cost_usd: float | None = None
+    cost_is_estimate: bool = False  # from cost_usd_estimated, for runs made before the command
+    output_tokens: int | None = None
+    api_seconds: int | None = None
     # From evaluation.toml, used where meta.toml gives no value.
     outcome_is_auto: bool = False
     rules_met_is_auto: bool = False
     failed_rules: list = field(default_factory=list)  # [FailedRule]
+    judge_cost_usd: float | None = None
 
     @property
     def has_game(self):
         return not self.failure
+
+    @property
+    def cost_label(self):
+        label = format_cost(self.cost_usd)
+        return f'~{label}' if label and self.cost_is_estimate else label
+
+    @property
+    def judge_cost_label(self):
+        return format_cost(self.judge_cost_usd)
+
+    @property
+    def time_label(self):
+        if self.api_seconds is None:
+            return ''
+        minutes, seconds = divmod(self.api_seconds, 60)
+        return f'{minutes} min {seconds} s' if minutes else f'{seconds} s'
 
     @property
     def failure_label(self):
@@ -183,6 +205,21 @@ def _str_or(value, default):
     return value.strip() if isinstance(value, str) and value.strip() else default
 
 
+def format_cost(value):
+    """'$0.15', '<$0.01' or '' for no value. The cost is what the API would charge."""
+    if value is None:
+        return ''
+    if value < 0.01:
+        return '<$0.01'
+    return f'${value:.2f}'
+
+
+def _cost_or_none(value):
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or value < 0:
+        return None
+    return float(value)
+
+
 def _date_or_none(value):
     if isinstance(value, datetime.datetime):
         return value.date()
@@ -192,7 +229,7 @@ def _date_or_none(value):
 
 
 def _read_evaluation(model_dir, prompt_version):
-    """(outcome, rules_met, failed_rules) from evaluation.toml, or None.
+    """(outcome, rules_met, failed_rules, judge_cost_usd) from evaluation.toml, or None.
 
     An unreadable file, one with the wrong shape, or one made for another
     prompt version than the result's is ignored (and logged when broken).
@@ -220,7 +257,8 @@ def _read_evaluation(model_dir, prompt_version):
         if r.get('pass') is False and _int_or_none(r.get('number')) is not None
     ]
     failed.sort(key=lambda r: r.number)
-    return (outcome if outcome in OUTCOME_LABELS else None, rules_met, failed)
+    return (outcome if outcome in OUTCOME_LABELS else None, rules_met, failed,
+            _cost_or_none(data.get('judge_cost_usd')))
 
 
 def _load_result(root, game, vendor_dir, model_dir):
@@ -245,10 +283,16 @@ def _load_result(root, game, vendor_dir, model_dir):
         note=_str_or(meta.get('note'), ''),
         failure=failure,
         failure_detail=_str_or(meta.get('failure_detail'), '') if failure else '',
+        cost_usd=_cost_or_none(meta.get('cost_usd')),
+        output_tokens=_int_or_none(meta.get('output_tokens')),
+        api_seconds=_int_or_none(meta.get('api_seconds')),
     )
+    if result.cost_usd is None:
+        result.cost_usd = _cost_or_none(meta.get('cost_usd_estimated'))
+        result.cost_is_estimate = result.cost_usd is not None
     evaluation = _read_evaluation(model_dir, result.prompt_version) if _inside(root, model_dir / 'evaluation.toml') else None
     if evaluation:
-        auto_outcome, auto_rules_met, result.failed_rules = evaluation
+        auto_outcome, auto_rules_met, result.failed_rules, result.judge_cost_usd = evaluation
         if result.outcome == UNKNOWN_OUTCOME and auto_outcome:
             result.outcome, result.outcome_is_auto = auto_outcome, True
         if result.rules_met is None and auto_rules_met is not None:

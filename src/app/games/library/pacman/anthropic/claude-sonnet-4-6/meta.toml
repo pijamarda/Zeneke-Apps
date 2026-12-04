@@ -1,0 +1,13 @@
+# Written by run_game_models: this run failed, so there is no game to play.
+name = "Sonnet 4.6"
+date = 2026-12-04
+prompt_version = 1
+outcome = "broken"
+failure = "timeout"
+failure_detail = "stopped after the 45-minute limit"
+runner = "claude"
+runner_version = "2.1.336 (Claude Code)"
+model = "claude-sonnet-4-6"
+served_model = "claude-sonnet-4-6"
+max_output_tokens = 128000
+timeout_minutes = 45

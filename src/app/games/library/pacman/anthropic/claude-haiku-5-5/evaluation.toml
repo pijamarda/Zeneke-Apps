@@ -2,9 +2,13 @@
 evaluator_version = 1
 date = 2026-12-04
 prompt_version = 1
+judge_model = "claude-opus-5-5"
+judge_runner_version = "2.1.337 (Claude Code)"
+judge_cost_usd = 0.3255218
+judge_log = "/home/fgimenez/code/pijamarda-github/zeneke-apps/src/app/games/run-logs/pacman/judge-anthropic-claude-haiku-5-5-20261204-204428.jsonl"
 rules_total = 25
-rules_met = 3
-rules_unknown = 22
+rules_met = 24
+rules_unknown = 0
 outcome = "first-try"
 
 [[rule]]
@@ -21,135 +25,135 @@ evidence = "static.no_storage: not found in the code"
 
 [[rule]]
 number = 3
-pass = "unknown"
-source = "none"
-evidence = "not decided: no judge ran"
+pass = false
+source = "judge"
+evidence = "The title and names are original ('Blobble Maze', Vex/Pim/Nix/Bort, lines 44-47). However, the hero is a yellow pie with a mouth (lines 542-547) and the four ghosts use Pac-Man's red, pink, cyan and orange in its ghost shape, with blue and white frightened art (lines 550-597). In 02-started.png they look like Pac-Man's own characters."
 
 [[rule]]
 number = 4
-pass = "unknown"
-source = "none"
-evidence = "not decided: no judge ran"
+pass = true
+source = "judge"
+evidence = "The canvas is 448x576 logical (line 30). resize() keeps the aspect ratio and scales the backing store by devicePixelRatio, applied through setTransform (lines 797-807, 675)."
 
 [[rule]]
 number = 5
-pass = "unknown"
-source = "none"
-evidence = "not decided: no judge ran"
+pass = true
+source = "judge"
+evidence = "Arrow keys and WASD are mapped in KEYDIR (lines 739-742), and a pointer swipe of 24px or more sets the direction (lines 780-785). The play.moves check passed."
 
 [[rule]]
 number = 6
-pass = "unknown"
-source = "none"
-evidence = "not decided: no judge ran"
+pass = true
+source = "judge"
+evidence = "hero.want stores the requested direction, and decideHero applies it at the next tile centre where it can enter (lines 237-248, 250-254)."
 
 [[rule]]
 number = 7
-pass = "unknown"
-source = "none"
-evidence = "not decided: no judge ran"
+pass = true
+source = "judge"
+evidence = "P and Escape toggle pause (line 757), the overlay draws 'Paused' (line 657), and 04-paused.png shows it. The play.pause check passed."
 
 [[rule]]
 number = 8
-pass = "unknown"
-source = "none"
-evidence = "not decided: no judge ran"
+pass = true
+source = "judge"
+evidence = "The maze is an array of strings (MAZE_HALF, lines 55-92). Each row is mirrored to build the full maze (line 93), so it is symmetric by construction."
 
 [[rule]]
 number = 9
-pass = "unknown"
-source = "none"
-evidence = "not decided: no judge ran"
+pass = true
+source = "judge"
+evidence = "advance() moves actors from tile centre to tile centre along one axis, using dt-scaled distance (lines 209-234). Directions are only picked after canEnter checks (lines 237-248, 293-305)."
 
 [[rule]]
 number = 10
-pass = "unknown"
-source = "none"
-evidence = "not decided: no judge ran"
+pass = true
+source = "judge"
+evidence = "Row 20 is open at both edges, and x wraps around (lines 76, 232). isTunnel cuts enemy speed to 0.45x (lines 373-375, 388)."
 
 [[rule]]
 number = 11
-pass = "unknown"
-source = "none"
-evidence = "not decided: no judge ran"
+pass = true
+source = "judge"
+evidence = "The maze has dots plus 4 'o' power pellets (lines 58, 87, mirrored), all visible in 02-started.png. When dotsLeft reaches 0 the screen becomes 'levelclear' (lines 267-269)."
 
 [[rule]]
 number = 12
-pass = "unknown"
-source = "none"
-evidence = "not decided: no judge ran"
+pass = true
+source = "judge"
+evidence = "The four ghosts have distinct colours and release times of 0, 2.5, 5 and 8 seconds (lines 44-47, 379-381). The play.enemies_leave_pen check passed."
 
 [[rule]]
 number = 13
-pass = "unknown"
-source = "none"
-evidence = "not decided: no judge ran"
+pass = true
+source = "judge"
+evidence = "In targetOf, Vex targets the hero, Pim aims 4 tiles ahead, Nix pivots off Vex's position, and Bort heads to its corner when within 8 tiles (lines 316-333)."
 
 [[rule]]
 number = 14
-pass = "unknown"
-source = "none"
-evidence = "not decided: no judge ran"
+pass = true
+source = "judge"
+evidence = "The PHASES timer alternates scatter (corner targets) and chase (lines 41-42, 317). updateMode reverses every ghost when the mode changes (lines 425-435)."
 
 [[rule]]
 number = 15
-pass = "unknown"
-source = "none"
-evidence = "not decided: no judge ran"
+pass = true
+source = "judge"
+evidence = "Frightened ghosts move at half speed (line 386), pick random directions (lines 362-364) and are drawn blue. They flash white when powerT drops below 2 (line 571). Frightened time is frightTime() (line 280)."
 
 [[rule]]
 number = 16
-pass = "unknown"
-source = "none"
-evidence = "not decided: no judge ran"
+pass = true
+source = "judge"
+evidence = "The score is 200<<comboIdx, giving 200, 400, 800 and 1600 (lines 405-406). Eaten ghosts become eyes and pathfind to the pen (lines 349-357), then set leaving to come back out (line 351)."
 
 [[rule]]
 number = 17
-pass = "unknown"
-source = "none"
-evidence = "not decided: no judge ran"
+pass = true
+source = "judge"
+evidence = "options() leaves out the reverse direction except at dead ends (lines 293-305). Reversals otherwise happen only on a mode change or frightened start (lines 284, 432)."
 
 [[rule]]
 number = 18
-pass = "unknown"
-source = "none"
-evidence = "not decided: no judge ran"
+pass = true
+source = "judge"
+evidence = "The game starts with 3 lives (line 195). killHero triggers a 2-second mouth-opening death animation (lines 418-423, 539). At 0 lives the Game Over screen shows the final score and a restart prompt (lines 662-668, 762)."
 
 [[rule]]
 number = 19
-pass = "unknown"
-source = "none"
-evidence = "not decided: no judge ran"
+pass = true
+source = "judge"
+evidence = "ghostSpeed rises and frightTime falls with each level (lines 190-191). A 'LEVEL N' message is set on each new level (line 471)."
 
 [[rule]]
 number = 20
-pass = "unknown"
-source = "none"
-evidence = "not decided: no judge ran"
+pass = true
+source = "judge"
+evidence = "The bonus appears at 30% and 70% of dots eaten and lasts 9 seconds (lines 170, 264-266, 446). Eating it gives 300×level points (lines 272-276)."
 
 [[rule]]
 number = 21
-pass = "unknown"
-source = "none"
-evidence = "not decided: no judge ran"
+pass = true
+source = "judge"
+evidence = "The HUD shows score, HI and life icons (lines 615-624), as seen in 02-started.png. 01-start.png shows the title and controls."
 
 [[rule]]
 number = 22
-pass = "unknown"
-source = "none"
-evidence = "not decided: no judge ran"
+pass = true
+source = "judge"
+evidence = "Web Audio sound effects exist for dot, power, eating a ghost and death (lines 729-736), and M toggles mute (line 758). The AudioContext is only created in ensureAudio, which runs from input handlers (lines 708-713, 750, 769)."
 
 [[rule]]
 number = 23
-pass = "unknown"
-source = "none"
-evidence = "not decided: no judge ran"
+pass = true
+source = "judge"
+evidence = "The mouth opens and closes with hero.anim while moving and is rotated by ANG[hero.face] (lines 536-547). 03-moved.png shows the hero facing its direction of travel."
 
 [[rule]]
 number = 24
-pass = "unknown"
-source = "none"
-evidence = "not decided: no judge ran"
+pass = true
+source = "judge"
+evidence = "A header comment lists the controls (lines 16-25), and the code is split into commented sections."
 
 [[rule]]
 number = 25

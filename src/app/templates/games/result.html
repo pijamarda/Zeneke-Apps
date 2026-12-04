@@ -38,6 +38,22 @@
         <dt class="col-sm-3">Reglas cumplidas</dt>
         <dd class="col-sm-9">{{ result.rules_met }}{% if game.rules_total %}/{{ game.rules_total }}{% endif %}{% if result.rules_met_is_auto %} <span class="text-secondary" title="Valor de la evaluación automática">(auto)</span>{% endif %}</dd>
     {% endif %}
+    {% if result.cost_label %}
+        <dt class="col-sm-3">Coste</dt>
+        <dd class="col-sm-9">{{ result.cost_label }} <span class="text-secondary">({% if result.cost_is_estimate %}estimado a partir de los tokens de salida; {% endif %}precio de API; con suscripción se descuenta del uso del plan)</span></dd>
+    {% endif %}
+    {% if result.output_tokens is not None %}
+        <dt class="col-sm-3">Tokens de salida</dt>
+        <dd class="col-sm-9">{{ result.output_tokens }}</dd>
+    {% endif %}
+    {% if result.time_label %}
+        <dt class="col-sm-3">Tiempo</dt>
+        <dd class="col-sm-9">{{ result.time_label }}</dd>
+    {% endif %}
+    {% if result.judge_cost_label %}
+        <dt class="col-sm-3">Coste de la evaluación</dt>
+        <dd class="col-sm-9">{{ result.judge_cost_label }}</dd>
+    {% endif %}
     {% if result.note %}
         <dt class="col-sm-3">Notas</dt>
         <dd class="col-sm-9">{{ result.note|linebreaksbr }}</dd>

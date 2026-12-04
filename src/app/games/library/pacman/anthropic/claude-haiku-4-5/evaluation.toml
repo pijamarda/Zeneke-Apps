@@ -2,9 +2,13 @@
 evaluator_version = 1
 date = 2026-12-04
 prompt_version = 1
+judge_model = "claude-opus-5-5"
+judge_runner_version = "2.1.337 (Claude Code)"
+judge_cost_usd = 0.2094666
+judge_log = "/home/fgimenez/code/pijamarda-github/zeneke-apps/src/app/games/run-logs/pacman/judge-anthropic-claude-haiku-4-5-20261204-204350.jsonl"
 rules_total = 25
-rules_met = 3
-rules_unknown = 19
+rules_met = 8
+rules_unknown = 0
 outcome = "first-try"
 
 [[rule]]
@@ -21,15 +25,15 @@ evidence = "static.no_storage: not found in the code"
 
 [[rule]]
 number = 3
-pass = "unknown"
-source = "none"
-evidence = "not decided: no judge ran"
+pass = true
+source = "judge"
+evidence = "The title is 'MazeChaser' (lines 6, 425), the maze in lines 36-70 is custom, and the characters are plain squares (lines 388-407), not Pac-Man art."
 
 [[rule]]
 number = 4
-pass = "unknown"
-source = "none"
-evidence = "not decided: no judge ran"
+pass = false
+source = "judge"
+evidence = "The canvas is scaled to the window (lines 611-616), but devicePixelRatio is never used, so it is not crisp on high-DPI screens. resize() also calls ctx.scale again on a canvas whose size was just reset."
 
 [[rule]]
 number = 5
@@ -39,33 +43,33 @@ evidence = "play.moves: the hero tile never changed while arrows were held"
 
 [[rule]]
 number = 6
-pass = "unknown"
-source = "none"
-evidence = "not decided: no judge ran"
+pass = false
+source = "judge"
+evidence = "The buffered turn is applied only when the hero already stands on a junction (lines 179-186). Because the hero never starts moving, buffered turns never work (play.moves failed)."
 
 [[rule]]
 number = 7
-pass = "unknown"
-source = "none"
-evidence = "not decided: no judge ran"
+pass = true
+source = "judge"
+evidence = "P/Escape toggles the paused screen (line 534), which draws 'PAUSED' (lines 434-441). This is visible in 04-paused.png, and the play.pause check passed."
 
 [[rule]]
 number = 8
-pass = "unknown"
-source = "none"
-evidence = "not decided: no judge ran"
+pass = false
+source = "judge"
+evidence = "The maze is string data (lines 36-70), but the rows have different lengths and patterns (e.g. lines 38, 42, 48), so it is not left-right symmetric."
 
 [[rule]]
 number = 9
-pass = "unknown"
-source = "none"
-evidence = "not decided: no judge ran"
+pass = false
+source = "judge"
+evidence = "Hero and enemies jump a whole tile per frame (lines 189-195, 325-329) and ignore dt, so movement is neither smooth nor frame-rate independent."
 
 [[rule]]
 number = 10
-pass = "unknown"
-source = "none"
-evidence = "not decided: no judge ran"
+pass = false
+source = "judge"
+evidence = "Wrapping only clamps x (lines 198-199, 333-334). The maze has no tunnel openings and nothing slows enemies down in a tunnel."
 
 [[rule]]
 number = 11
@@ -81,75 +85,75 @@ evidence = "play.enemies_leave_pen: every enemy stayed in \"pen\" for 20 s"
 
 [[rule]]
 number = 13
-pass = "unknown"
-source = "none"
-evidence = "not decided: no judge ran"
+pass = false
+source = "judge"
+evidence = "Chase targets exist in lines 297-314, but enemies never enter chase mode because they stay in 'pen'. The third enemy targets the red enemy's tile directly instead of using it in a calculation."
 
 [[rule]]
 number = 14
-pass = "unknown"
-source = "none"
-evidence = "not decided: no judge ran"
+pass = false
+source = "judge"
+evidence = "scatterMode toggles on a timer (lines 239-250), but enemy modes are never set to 'scatter' or 'chase', so the alternation never takes effect."
 
 [[rule]]
 number = 15
-pass = "unknown"
-source = "none"
-evidence = "not decided: no judge ran"
+pass = false
+source = "judge"
+evidence = "Frightened enemies turn blue (line 402), but they do not flash before the time ends (only the pellets blink, line 383) and they are not slower."
 
 [[rule]]
 number = 16
-pass = "unknown"
-source = "none"
-evidence = "not decided: no judge ran"
+pass = false
+source = "judge"
+evidence = "The 200·2^n score is in line 341, but eaten enemies become 'pen' at the pen tile (line 278) and never come back out."
 
 [[rule]]
 number = 17
-pass = "unknown"
-source = "none"
-evidence = "not decided: no judge ran"
+pass = false
+source = "judge"
+evidence = "Frightened enemies pick a random valid direction every frame, including reversing (lines 281-286), not only at junctions."
 
 [[rule]]
 number = 18
-pass = "unknown"
-source = "none"
-evidence = "not decided: no judge ran"
+pass = false
+source = "judge"
+evidence = "Losing a life only shows a 'LOST A LIFE' overlay (lines 444-451), with no death animation. Game over with restart via R exists (lines 464-476, 538-543)."
 
 [[rule]]
 number = 19
-pass = "unknown"
-source = "none"
-evidence = "not decided: no judge ran"
+pass = false
+source = "judge"
+evidence = "Frightened time shrinks with level (line 222), but enemy speed never increases and no 'Level N' message is shown, only 'LEVEL COMPLETE' (line 460)."
 
 [[rule]]
 number = 20
-pass = "unknown"
-source = "none"
-evidence = "not decided: no judge ran"
+pass = false
+source = "judge"
+evidence = "bonusTimer and bonusPos are declared (line 79) but never used. No bonus item is spawned or drawn."
 
 [[rule]]
 number = 21
-pass = "unknown"
-source = "none"
-evidence = "not decided: no judge ran"
+pass = true
+source = "judge"
+evidence = "Score, lives, level and session high score are drawn every frame (lines 413-416, visible in 03-moved.png). The start screen shows the title and controls (lines 419-432)."
 
 [[rule]]
 number = 22
-pass = "unknown"
-source = "none"
-evidence = "not decided: no judge ran"
+pass = true
+source = "judge"
+evidence = "playSound makes Web Audio tones for eating, power pellet and death, with enemy eating reusing 'eat' (lines 480-511). M mutes (line 536), and sound is gated on game.started, which is set by the first input."
 
 [[rule]]
 number = 23
-pass = "unknown"
-source = "none"
-evidence = "not decided: no judge ran"
+pass = false
+source = "judge"
+evidence = "The hero is a yellow square with a small vertical slit that does not change with direction (lines 388-394), so it never faces the way it moves."
 
 [[rule]]
 number = 24
-pass = "unknown"
-source = "none"
-evidence = "not decided: no judge ran"
+pass = true
+source = "judge"
+evidence = "Lines 30-31 comment the controls, and the code is organized into named functions."
 
 [[rule]]
 number = 25

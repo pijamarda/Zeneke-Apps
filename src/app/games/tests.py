@@ -230,6 +230,37 @@ class FailureAndEvaluationTests(LibraryFixture):
         self.assertEqual((result.outcome, result.outcome_is_auto), ('first-try', True))
         self.assertEqual([r.number for r in result.failed_rules], [3, 7])
 
+    def test_run_and_judge_costs_are_shown(self):
+        folder = self.add_result('tetris', 'anthropic', 'costly', meta=(
+            'name = "C"\nprompt_version = 1\ncost_usd = 0.14586373\noutput_tokens = 95665\napi_seconds = 404\n'))
+        (folder / 'evaluation.toml').write_text(EVALUATION.replace('outcome =', 'judge_cost_usd = 0.2362\noutcome ='))
+        result = library.get_game('tetris').result('anthropic', 'costly')
+        self.assertEqual((result.cost_label, result.judge_cost_label, result.time_label),
+                         ('$0.15', '$0.24', '6 min 44 s'))
+        page = self.client.get(reverse('games:result', args=['tetris', 'anthropic', 'costly']))
+        for text in ('$0.15', '95665', '6 min 44 s', 'Coste de la evaluación', '$0.24'):
+            self.assertContains(page, text)
+        self.assertContains(self.client.get(reverse('games:game', args=['tetris'])), '$0.15')
+
+    def test_cost_formats_and_missing_cost(self):
+        self.assertEqual([library.format_cost(v) for v in (None, 0.004, 0.0, 1.5)], ['', '<$0.01', '<$0.01', '$1.50'])
+        folder = self.add_result('tetris', 'anthropic', 'byhand', meta='name = "H"\ncost_usd = "lots"\n')
+        result = library.get_game('tetris').result('anthropic', 'byhand')
+        self.assertEqual((result.cost_usd, result.cost_label, result.time_label), (None, '', ''))
+        page = self.client.get(reverse('games:result', args=['tetris', 'anthropic', 'byhand']))
+        self.assertNotContains(page, 'Coste')
+
+    def test_estimated_cost_is_marked(self):
+        self.add_result('tetris', 'anthropic', 'old', meta='name = "O"\ncost_usd_estimated = 2.12\n')
+        self.add_result('tetris', 'anthropic', 'both', meta='name = "B"\ncost_usd = 0.5\ncost_usd_estimated = 9.0\n')
+        game = library.get_game('tetris')
+        old, both = game.result('anthropic', 'old'), game.result('anthropic', 'both')
+        self.assertEqual((old.cost_label, old.cost_is_estimate), ('~$2.12', True))
+        self.assertEqual((both.cost_label, both.cost_is_estimate), ('$0.50', False))  # measured wins
+        page = self.client.get(reverse('games:result', args=['tetris', 'anthropic', 'old']))
+        self.assertContains(page, '~$2.12')
+        self.assertContains(page, 'estimado a partir de los tokens de salida')
+
     def test_evaluation_for_another_prompt_version_is_ignored(self):
         folder = self.add_result('tetris', 'anthropic', 'old', meta='name = "Old"\nprompt_version = 2\n')
         (folder / 'evaluation.toml').write_text(EVALUATION)

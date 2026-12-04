@@ -47,3 +47,19 @@ The play URL of a result recorded as a failed run SHALL return 404, and its resu
 #### Scenario: Play URL of a failure
 - **WHEN** a visitor opens the play URL of a recorded failure
 - **THEN** the response is 404
+
+### Requirement: Results show what they cost
+When `meta.toml` records `cost_usd`, the result card and the result page SHALL show it as the API-price cost in dollars. The result page SHALL also show `output_tokens` and `api_seconds` when recorded, and the judge's `judge_cost_usd` from `evaluation.toml` as a separate evaluation cost. A result without a cost (added by hand) SHALL show none, not zero.
+
+#### Scenario: A generated result
+- **WHEN** a result's `meta.toml` has `cost_usd = 0.14586373`, `output_tokens = 95665` and `api_seconds = 404`
+- **THEN** its card shows `$0.15`, and its result page shows `$0.15`, 95665 output tokens and `6 min 44 s`
+
+#### Scenario: A result added by hand
+- **WHEN** a result's `meta.toml` has no `cost_usd`
+- **THEN** neither its card nor its result page shows a cost
+
+#### Scenario: An estimated cost
+- **WHEN** a result's `meta.toml` has no `cost_usd` but has `cost_usd_estimated = 2.12`
+- **THEN** its card and result page show `~$2.12`, and the result page says it is an estimate
+- **AND** a measured `cost_usd` always wins over an estimate
