@@ -7,12 +7,12 @@ Content for the public gallery at `/games/`. Every folder here is read on each r
   game.toml          name, prompt_version, rules_total
   prompt.md          the prompt only: paste it into a model's chat as is
   <vendor>/          anthropic, openai, google, xai, deepseek, mistral, ...
-    <model>/         e.g. opus-5.5, sonnet-5.5, gpt-5
+    <model>/         e.g. claude-opus-5-5, gpt-5
       index.html     the model's answer, untouched
       meta.toml      optional notes
 ```
 
-Folder names may only use lowercase letters, digits, dots and hyphens, and must not start with a dot. Anything else is ignored.
+Folder names may only use lowercase letters, digits, dots and hyphens, and must not start with a dot. Anything else is ignored. By convention a model folder is the model's full id, with hyphens and no dots: `claude-haiku-5-5`, not `haiku-5.5`.
 
 ## Add a result
 
@@ -20,10 +20,10 @@ Folder names may only use lowercase letters, digits, dots and hyphens, and must 
 2. Create the folder and save the HTML the model gave you as `index.html` (from `src/app`):
 
    ```
-   mkdir -p games/library/arkanoid/anthropic/opus-5.5
+   mkdir -p games/library/arkanoid/anthropic/claude-opus-5-5
    ```
 
-3. Add `games/library/arkanoid/anthropic/opus-5.5/meta.toml`:
+3. Add `games/library/arkanoid/anthropic/claude-opus-5-5/meta.toml`:
 
    ```toml
    name = "Opus 5.5"            # shown on the pages; defaults to the folder name
@@ -59,7 +59,7 @@ timeout_minutes = 45       # longer runs are stopped and fail
 
 [[run]]
 model = "claude-sonnet-5-5"  # passed to claude --model
-slug = "sonnet-5.5"          # folder name
+slug = "claude-sonnet-5-5"   # folder name: the model id
 name = "Sonnet 5.5"          # shown on the site
 batch = "b1"                 # optional label for --batch
 ```
@@ -69,8 +69,8 @@ From `src/app`:
 ```
 uv run --project .. python manage.py run_game_models arkanoid --list
 uv run --project .. python manage.py run_game_models arkanoid --batch b1
-uv run --project .. python manage.py run_game_models arkanoid --only opus-5.5 --only sonnet-5.5
-uv run --project .. python manage.py run_game_models arkanoid --only opus-5.5 --force
+uv run --project .. python manage.py run_game_models arkanoid --only claude-opus-5-5 --only claude-sonnet-5-5
+uv run --project .. python manage.py run_game_models arkanoid --only claude-opus-5-5 --force
 ```
 
 - `--list` shows what would run and stops.
