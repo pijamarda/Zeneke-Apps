@@ -1,0 +1,227 @@
+# Written by evaluate_game_results. Values in meta.toml win over these in the gallery.
+evaluator_version = 1
+date = 2026-12-05
+prompt_version = 1
+judge_model = "claude-opus-5-5"
+judge_runner_version = "2.1.337 (Claude Code)"
+judge_cost_usd = 0.3505446
+judge_log = "/home/fgimenez/code/pijamarda-github/zeneke-apps/src/app/games/run-logs/pacman/judge-anthropic-claude-opus-5-20261205-191844.jsonl"
+rules_total = 25
+rules_met = 24
+rules_unknown = 0
+outcome = "first-try"
+
+[[rule]]
+number = 1
+pass = true
+source = "static"
+evidence = "static.no_external: not found in the code"
+
+[[rule]]
+number = 2
+pass = true
+source = "static"
+evidence = "static.no_storage: not found in the code"
+
+[[rule]]
+number = 3
+pass = false
+source = "judge"
+evidence = "The title and maze are original, but lines 116-119 copy Pac-Man's four ghosts one for one: red direct chaser, pink ambusher, cyan flanker and orange shy ghost, in the classic ghost shape (lines 880-889). The yellow chomping hero (lines 848-852) completes the copy, as seen in 02-started.png."
+
+[[rule]]
+number = 4
+pass = true
+source = "judge"
+evidence = "The canvas is 28x36 tiles of 16 px (line 42). resize() (lines 727-738) scales it to fit while keeping the aspect ratio and multiplies the backing store by devicePixelRatio."
+
+[[rule]]
+number = 5
+pass = true
+source = "judge"
+evidence = "KEYMAP (lines 677-681) maps the arrow keys and WASD, and swipes set the direction (lines 710-721). play.moves passed: the hero went from (13,24) to (14,24)."
+
+[[rule]]
+number = 6
+pass = true
+source = "judge"
+evidence = "setWant stores h.want (line 290), and heroDecide takes it at the next tile centre where canStep allows it (line 284)."
+
+[[rule]]
+number = 7
+pass = true
+source = "judge"
+evidence = "P and Escape call togglePause (line 692), which draws a PAUSED overlay (lines 995-998), as seen in 04-paused.png; play.pause passed."
+
+[[rule]]
+number = 8
+pass = true
+source = "judge"
+evidence = "The maze is the string array MAZE_HALF (lines 58-95), and expandRow mirrors each row (lines 98-104), so the layout is left-right symmetric."
+
+[[rule]]
+number = 9
+pass = true
+source = "judge"
+evidence = "advance() moves actors from one tile centre to the next and only turns at centres (lines 264-280). Speed is multiplied by dt (lines 297 and 454), and dt is computed from elapsed time (lines 1068-1071)."
+
+[[rule]]
+number = 10
+pass = true
+source = "judge"
+evidence = "Row 16 is open from edge to edge and x wraps at line 278. isTunnel (line 156) cuts enemy speed to 0.55x at line 384."
+
+[[rule]]
+number = 11
+pass = true
+source = "judge"
+evidence = "The maze has dots and 4 'o' power pellets (lines 65 and 89, mirrored), as shown in 02-started.png. When dotsLeft reaches 0 the screen switches to levelclear (lines 316-319); play.eats_dots passed."
+
+[[rule]]
+number = 12
+pass = true
+source = "judge"
+evidence = "The four enemies have distinct colours and release times of 0, 2.5, 6 and 10 s (lines 116-119). They leave one at a time, enforced by !anyLeaving() (line 433); play.enemies_leave_pen passed."
+
+[[rule]]
+number = 13
+pass = true
+source = "judge"
+evidence = "targetFor (lines 326-345) gives four behaviours: direct, 4 tiles ahead, flank using BLAZE's position, and shy, which retreats to its corner when within 8 tiles."
+
+[[rule]]
+number = 14
+pass = true
+source = "judge"
+evidence = "MODE_SCHEDULE alternates scatter and chase on a timer (lines 122-125). Scatter targets each enemy's own corner (line 328), and setMode reverses directions when the mode changes (line 464)."
+
+[[rule]]
+number = 15
+pass = true
+source = "judge"
+evidence = "startFright uses a timed frightDuration (lines 208 and 469-479). Frightened enemies are blue (line 875), slower at speed 70 (line 383), pick random directions (line 368), and flash in the last 2 s (line 870)."
+
+[[rule]]
+number = 16
+pass = true
+source = "judge"
+evidence = "Points are 200*2^min(combo,3), giving 200/400/800/1600 (line 520). Eaten enemies are drawn as eyes (line 871), go home along the BFS field (lines 350-358), enter the pen, then leave again (lines 406-452)."
+
+[[rule]]
+number = 17
+pass = true
+source = "judge"
+evidence = "ghostDecide drops the reverse direction and only chooses when there is more than one option (lines 363-365). Reversals happen only in setMode and startFright (lines 464 and 476)."
+
+[[rule]]
+number = 18
+pass = true
+source = "judge"
+evidence = "Lives start at 3 (line 236), and touching an enemy starts a 1.7 s shrinking death animation (lines 530 and 829-842). At 0 lives the GAME OVER screen shows the score and 'press Enter / R to play again' (lines 1001-1007)."
+
+[[rule]]
+number = 19
+pass = true
+source = "judge"
+evidence = "ghostSpeed rises and frightDuration falls with the level (lines 207-208), and a 'LEVEL N / READY!' message appears at each level start (lines 1016-1019)."
+
+[[rule]]
+number = 20
+pass = true
+source = "judge"
+evidence = "checkBonusSpawn shows the bonus at 70 and 170 dots eaten, for 9 s each (lines 553-559). Eating it adds the level's bonus value (lines 310-314)."
+
+[[rule]]
+number = 21
+pass = true
+source = "judge"
+evidence = "drawHUD shows the score, high score and life icons on every screen (lines 944-954, 1056). The start screen shows the title and controls (01-start.png)."
+
+[[rule]]
+number = 22
+pass = true
+source = "judge"
+evidence = "Web Audio effects exist for dot, pellet, eating an enemy and death (lines 653-660). M toggles mute (line 693), and the AudioContext is only created in sfx.init on the first key or touch (lines 684 and 706)."
+
+[[rule]]
+number = 23
+pass = true
+source = "judge"
+evidence = "The mouth opens and closes with h.anim while moving (line 832), and the drawing rotates by direction (lines 834 and 850). 03-moved.png shows the hero facing right."
+
+[[rule]]
+number = 24
+pass = true
+source = "judge"
+evidence = "The header comment lists the controls (lines 26-37), and the code is split into commented sections."
+
+[[rule]]
+number = 25
+pass = true
+source = "play"
+evidence = "play.hook_shape: every field has an allowed value"
+
+[[check]]
+id = "static.no_storage"
+status = "pass"
+evidence = "not found in the code"
+
+[[check]]
+id = "static.no_external"
+status = "pass"
+evidence = "not found in the code"
+
+[[check]]
+id = "static.web_audio"
+status = "pass"
+evidence = "line 623: const AC = window.AudioContext || window.webkitAudioContext;"
+
+[[check]]
+id = "static.canvas"
+status = "pass"
+evidence = "line 24: <canvas id=\"game\"></canvas>"
+
+[[check]]
+id = "smoke.loads"
+status = "pass"
+evidence = "no uncaught errors or blocked requests"
+
+[[check]]
+id = "smoke.draws"
+status = "pass"
+evidence = "start screen shows 9+ colours"
+
+[[check]]
+id = "smoke.reacts"
+status = "pass"
+evidence = "the picture changed after start and arrow input"
+
+[[check]]
+id = "play.hook_shape"
+status = "pass"
+evidence = "every field has an allowed value"
+
+[[check]]
+id = "play.start_to_playing"
+status = "pass"
+evidence = "screen went from \"start\" to \"playing\""
+
+[[check]]
+id = "play.pause"
+status = "pass"
+evidence = "after P: 'paused', after P again: 'playing'"
+
+[[check]]
+id = "play.moves"
+status = "pass"
+evidence = "hero went from tile (13, 24) to (14, 24) holding ArrowRight"
+
+[[check]]
+id = "play.eats_dots"
+status = "pass"
+evidence = "dotsLeft went from 298 to 297"
+
+[[check]]
+id = "play.enemies_leave_pen"
+status = "pass"
+evidence = "enemy modes became ['scatter', 'pen', 'pen', 'pen']"

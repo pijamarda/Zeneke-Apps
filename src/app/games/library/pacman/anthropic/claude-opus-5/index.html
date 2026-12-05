@@ -1,0 +1,1079 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>Lumen Warren</title>
+<style>
+  html, body {
+    margin: 0; padding: 0; height: 100%;
+    background: #05060f; color: #cfe3ff;
+    font-family: "Courier New", Courier, monospace;
+    overflow: hidden;
+  }
+  body { display: flex; align-items: center; justify-content: center; }
+  canvas {
+    display: block;
+    touch-action: none;
+    background: #05060f;
+    box-shadow: 0 0 40px rgba(60,110,255,.25);
+  }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<script>
+/* =========================================================================
+   LUMEN WARREN  -  a neon maze-chase game
+   -------------------------------------------------------------------------
+   CONTROLS
+     Arrow keys / W A S D ... move the hero (Glim)
+     P or Escape ............ pause / resume
+     M ...................... mute / unmute sound
+     Enter or Space ......... start game / play again
+     Touch screens .......... swipe to set a direction
+   Turns are buffered: press a direction early and it is taken at the next
+   junction where it is possible.
+   ========================================================================= */
+
+'use strict';
+
+// ------------------------------------------------------------------ layout
+const TILE = 16, COLS = 28, ROWS = 36, W = COLS * TILE, H = ROWS * TILE;
+
+const DIRS = {
+  up:    { x: 0, y: -1 },
+  left:  { x: -1, y: 0 },
+  down:  { x: 0, y: 1 },
+  right: { x: 1, y: 0 }
+};
+const DIR_LIST = ['up', 'left', 'down', 'right']; // ghost tie-break order
+const OPP = { up: 'down', down: 'up', left: 'right', right: 'left' };
+
+/* The maze is pure data: only the LEFT half of every row (14 tiles) is
+   written down, the right half is its mirror, so the warren is always
+   perfectly left-right symmetric.
+   '#' wall   '.' dot   'o' power pellet   ' ' open   'X' void (HUD band)
+   '-' pen gate   '=' pen floor (the pen interior uses scripted moves) */
+const MAZE_HALF = [
+  'XXXXXXXXXXXXXX', //  0  score band
+  'XXXXXXXXXXXXXX', //  1
+  'XXXXXXXXXXXXXX', //  2
+  '##############', //  3
+  '#.............', //  4
+  '#.###.###.##.#', //  5
+  '#o###.###.##.#', //  6  power pellet
+  '#.###.###.##.#', //  7
+  '#.............', //  8
+  '#.#######.##.#', //  9
+  '#.#######.##.#', // 10
+  '#.#######.##.#', // 11
+  '#.............', // 12
+  '#.###.###.####', // 13
+  '#.###.###.####', // 14
+  '#.###.###.####', // 15
+  '              ', // 16  wrap-around tunnel
+  '#.###.###.###-', // 17  pen gate
+  '#.###.###.##==', // 18  pen
+  '#.###.###.##==', // 19  pen
+  '#.........####', // 20
+  '#.###.###.####', // 21
+  '#.###.###.####', // 22
+  '#.###.###.####', // 23
+  '#.###.........', // 24
+  '#.###.######.#', // 25
+  '#.###.######.#', // 26
+  '#.###.######.#', // 27
+  '#.............', // 28
+  '#.###.###.####', // 29
+  '#o###.###.####', // 30  power pellet
+  '#.###.###.####', // 31
+  '#.............', // 32
+  '##############', // 33
+  'XXXXXXXXXXXXXX', // 34  lives band
+  'XXXXXXXXXXXXXX'  // 35
+];
+
+// half row -> full symmetric row of exactly COLS tiles
+function expandRow(half) {
+  let h = half;
+  while (h.length < COLS / 2) h += h.charAt(h.length - 1);
+  h = h.slice(0, COLS / 2);
+  return h + h.split('').reverse().join('');
+}
+const MAZE = MAZE_HALF.map(expandRow);
+
+const BASE = [];            // static walls
+let items = [];             // 0 none, 1 dot, 2 power pellet
+const DOOR = { col: 13, row: 16 };            // tile just above the pen gate
+const DOOR_X = DOOR.col * TILE + TILE / 2;    // 216
+const DOOR_Y = DOOR.row * TILE + TILE / 2;    // 264
+
+const HERO_START = { col: 13, row: 24 };
+const BONUS_TILE = { col: 13, row: 28 };
+
+const ENEMY_DEFS = [
+  { name: 'BLAZE', color: '#ff4b5c', home: { col: 13, row: 18 }, corner: { col: 26, row: 4 },  release: 0.0,  style: 'direct' },
+  { name: 'HUSH',  color: '#ff8de0', home: { col: 12, row: 19 }, corner: { col: 1,  row: 4 },  release: 2.5,  style: 'ambush' },
+  { name: 'COIL',  color: '#5df0ff', home: { col: 15, row: 19 }, corner: { col: 26, row: 32 }, release: 6.0,  style: 'flank'  },
+  { name: 'WARY',  color: '#ffb44a', home: { col: 13, row: 19 }, corner: { col: 1,  row: 32 }, release: 10.0, style: 'shy'    }
+];
+
+const MODE_SCHEDULE = [
+  ['scatter', 7], ['chase', 20], ['scatter', 7], ['chase', 20],
+  ['scatter', 5], ['chase', 20], ['scatter', 5], ['chase', Infinity]
+];
+
+const BONUS_VALUES = [100, 300, 500, 700, 1000, 2000, 3000, 5000];
+const DEATH_TIME = 1.7, CLEAR_TIME = 2.3, EAT_FREEZE = 0.35;
+
+// ------------------------------------------------------------- maze helpers
+function buildMaze() {
+  BASE.length = 0;
+  items = [];
+  for (let r = 0; r < ROWS; r++) {
+    const b = [], it = [];
+    for (let c = 0; c < COLS; c++) {
+      const ch = MAZE[r][c];
+      if (ch === '.') { b.push(' '); it.push(1); }
+      else if (ch === 'o') { b.push(' '); it.push(2); }
+      else { b.push(ch); it.push(0); }
+    }
+    BASE.push(b); items.push(it);
+  }
+}
+
+const wrapCol = c => ((c % COLS) + COLS) % COLS;
+const tileOf = v => Math.floor(v / TILE);
+const centerOf = t => t * TILE + TILE / 2;
+
+function baseAt(c, r) {
+  if (r < 0 || r >= ROWS) return '#';
+  return BASE[r][wrapCol(c)];
+}
+// Walls, void, gate and pen floor are all closed for normal navigation.
+const isOpen = (c, r) => baseAt(c, r) === ' ';
+const isTunnel = (c, r) => r === DOOR.row && (c <= 5 || c >= COLS - 6);
+
+// Breadth-first distance field from the pen door, used by eaten enemies so
+// they always find their way home.
+let doorDist = [];
+function buildDoorField() {
+  doorDist = [];
+  for (let r = 0; r < ROWS; r++) doorDist.push(new Array(COLS).fill(Infinity));
+  const q = [[DOOR.col, DOOR.row]];
+  doorDist[DOOR.row][DOOR.col] = 0;
+  while (q.length) {
+    const [c, r] = q.shift();
+    for (const d of DIR_LIST) {
+      const nc = wrapCol(c + DIRS[d].x), nr = r + DIRS[d].y;
+      if (!isOpen(nc, nr) || doorDist[nr][nc] !== Infinity) continue;
+      doorDist[nr][nc] = doorDist[r][c] + 1;
+      q.push([nc, nr]);
+    }
+  }
+}
+
+// --------------------------------------------------------------- game state
+const G = {
+  screen: 'start', prevScreen: 'playing',
+  score: 0, high: 0, lives: 3, level: 1,
+  dotsLeft: 0, dotsEaten: 0,
+  t: 0, ready: 0, freeze: 0, dying: 0, clearTimer: 0,
+  mode: 'scatter', modeIdx: 0, modeTime: 0,
+  frightTimer: 0, frightTotal: 0, combo: 0,
+  penTimer: 0, dotTick: 0,
+  hero: null, ghosts: [], popups: [],
+  bonus: { active: false, timer: 0, spawned: 0, value: 100 }
+};
+
+function makeHero() {
+  return {
+    x: centerOf(HERO_START.col), y: centerOf(HERO_START.row),
+    dir: 'left', want: 'left', atCenter: true, stopped: false, anim: 0
+  };
+}
+
+function makeGhost(def, i) {
+  return {
+    def, index: i,
+    x: centerOf(def.home.col), y: centerOf(def.home.row),
+    dir: 'up', atCenter: true, state: 'pen',
+    penWait: 0, path: null, bob: Math.random() * 6
+  };
+}
+
+function heroSpeed() { return 118 + (G.level - 1) * 4; }
+function ghostSpeed() { return Math.min(110 + (G.level - 1) * 7, heroSpeed() + 6); }
+function frightDuration() { return Math.max(1.5, 7 - 0.55 * (G.level - 1)); }
+
+function countDots() {
+  let n = 0;
+  for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) if (items[r][c]) n++;
+  return n;
+}
+
+function resetActors() {
+  G.hero = makeHero();
+  G.ghosts = ENEMY_DEFS.map(makeGhost);
+  G.mode = 'scatter'; G.modeIdx = 0; G.modeTime = MODE_SCHEDULE[0][1];
+  G.frightTimer = 0; G.combo = 0; G.penTimer = 0; G.freeze = 0;
+  G.popups = [];
+}
+
+function startLevel(level) {
+  G.level = level;
+  buildMaze();
+  G.dotsLeft = countDots();
+  G.dotsEaten = 0;
+  G.bonus = { active: false, timer: 0, spawned: 0, value: BONUS_VALUES[Math.min(level - 1, BONUS_VALUES.length - 1)] };
+  resetActors();
+  G.screen = 'playing';
+  G.ready = 2.2;
+}
+
+function newGame() {
+  G.score = 0; G.lives = 3;
+  startLevel(1);
+  sfx.start();
+}
+
+// ------------------------------------------------------------------- motion
+function distToNextCenter(e) {
+  const d = DIRS[e.dir];
+  if (d.x) {
+    const f = (((e.x - TILE / 2) % TILE) + TILE) % TILE;
+    return d.x > 0 ? TILE - f : (f === 0 ? TILE : f);
+  }
+  const f = (((e.y - TILE / 2) % TILE) + TILE) % TILE;
+  return d.y > 0 ? TILE - f : (f === 0 ? TILE : f);
+}
+
+function snapToCenter(e) {
+  e.x = Math.round((e.x - TILE / 2) / TILE) * TILE + TILE / 2;
+  e.y = Math.round((e.y - TILE / 2) / TILE) * TILE + TILE / 2;
+}
+
+function canStep(e, dir) {
+  const c = tileOf(e.x) + DIRS[dir].x, r = tileOf(e.y) + DIRS[dir].y;
+  return isOpen(c, r);
+}
+
+/* Tile-locked but smooth movement: an actor can only change direction while
+   sitting exactly on a tile centre, so it never clips into a wall. */
+function advance(e, dist, decide) {
+  let guard = 0;
+  while (dist > 1e-6 && guard++ < 200) {
+    if (e.atCenter) {
+      e.atCenter = false;
+      // a decider may ask to halt here (an eaten enemy reaching the pen door)
+      if (decide(e) === 'stop') { e.atCenter = true; return; }
+      if (!canStep(e, e.dir)) { e.atCenter = true; e.stopped = true; return; }
+      e.stopped = false;
+    }
+    const d2 = distToNextCenter(e), d = Math.min(dist, d2), v = DIRS[e.dir];
+    e.x += v.x * d; e.y += v.y * d;
+    dist -= d;
+    if (d >= d2 - 1e-9) { snapToCenter(e); e.atCenter = true; }
+    if (e.x < 0 || e.x >= W) e.x = ((e.x % W) + W) % W;  // wrap-around tunnel
+  }
+}
+
+// -------------------------------------------------------------------- hero
+function heroDecide(h) {
+  if (h.want && h.want !== h.dir && canStep(h, h.want)) h.dir = h.want;
+}
+
+function setWant(dir) {
+  const h = G.hero;
+  if (!h) return;
+  h.want = dir;
+  // An immediate reverse is always possible, even between junctions.
+  if (dir === OPP[h.dir] && G.screen === 'playing') h.dir = dir;
+}
+
+function updateHero(dt) {
+  const h = G.hero;
+  advance(h, heroSpeed() * dt, heroDecide);
+  if (!h.stopped) h.anim += dt * 13;
+
+  const c = tileOf(h.x), r = tileOf(h.y);
+  const it = items[r][c];
+  if (it === 1) {
+    items[r][c] = 0; G.score += 10; G.dotsLeft--; G.dotsEaten++;
+    sfx.dot(); checkBonusSpawn();
+  } else if (it === 2) {
+    items[r][c] = 0; G.score += 50; G.dotsLeft--; G.dotsEaten++;
+    sfx.pellet(); checkBonusSpawn();
+    startFright();
+  }
+  if (G.bonus.active && c === BONUS_TILE.col && r === BONUS_TILE.row) {
+    G.bonus.active = false;
+    G.score += G.bonus.value;
+    addPopup(h.x, h.y, G.bonus.value, '#ffe66d');
+    sfx.bonus();
+  }
+  if (G.dotsLeft <= 0) {
+    G.screen = 'levelclear';
+    G.clearTimer = CLEAR_TIME;
+    sfx.levelClear();
+  }
+}
+
+// ------------------------------------------------------------------ enemies
+function heroTile() { return { col: tileOf(G.hero.x), row: tileOf(G.hero.y) }; }
+
+function targetFor(g) {
+  const ht = heroTile(), hd = DIRS[G.hero.dir];
+  if (g.state === 'scatter') return g.def.corner;
+  switch (g.def.style) {
+    case 'direct':
+      return ht;
+    case 'ambush':   // aims four tiles ahead of the hero
+      return { col: ht.col + hd.x * 4, row: ht.row + hd.y * 4 };
+    case 'flank': {  // uses BLAZE's position, mirrored through a point ahead
+      const b = G.ghosts[0];
+      const p = { col: ht.col + hd.x * 2, row: ht.row + hd.y * 2 };
+      return { col: p.col * 2 - tileOf(b.x), row: p.row * 2 - tileOf(b.y) };
+    }
+    case 'shy': {     // keeps its distance when it gets close
+      const dc = tileOf(g.x) - ht.col, dr = tileOf(g.y) - ht.row;
+      return (dc * dc + dr * dr > 64) ? ht : g.def.corner;
+    }
+  }
+  return ht;
+}
+
+function ghostDecide(g) {
+  const c = tileOf(g.x), r = tileOf(g.y);
+
+  if (g.state === 'eaten') {               // head home with the BFS field
+    if (c === DOOR.col && r === DOOR.row) { enterPen(g); return 'stop'; }
+    let best = g.dir, bd = Infinity;
+    for (const d of DIR_LIST) {
+      const nc = wrapCol(c + DIRS[d].x), nr = r + DIRS[d].y;
+      if (!isOpen(nc, nr)) continue;
+      if (doorDist[nr][nc] < bd) { bd = doorDist[nr][nc]; best = d; }
+    }
+    g.dir = best;
+    return;
+  }
+
+  // Enemies only choose at junctions and never reverse on their own.
+  let opts = DIR_LIST.filter(d => d !== OPP[g.dir] && isOpen(c + DIRS[d].x, r + DIRS[d].y));
+  if (!opts.length) opts = [OPP[g.dir]];
+  if (opts.length === 1) { g.dir = opts[0]; return; }
+
+  if (g.state === 'frightened') {
+    g.dir = opts[(Math.random() * opts.length) | 0];
+    return;
+  }
+  const t = targetFor(g);
+  let best = opts[0], bd = Infinity;
+  for (const d of opts) {
+    const dc = c + DIRS[d].x - t.col, dr = r + DIRS[d].y - t.row;
+    const dd = dc * dc + dr * dr;
+    if (dd < bd) { bd = dd; best = d; }
+  }
+  g.dir = best;
+}
+
+function ghostCurrentSpeed(g) {
+  if (g.state === 'eaten') return 230;
+  let s = g.state === 'frightened' ? 70 + (G.level - 1) * 2 : ghostSpeed();
+  if (isTunnel(tileOf(g.x), tileOf(g.y))) s *= 0.55;   // slow inside the tunnel
+  return s;
+}
+
+function followPath(g, speed, dt, done) {
+  let dist = speed * dt, guard = 0;
+  while (dist > 1e-6 && g.path.length && guard++ < 50) {
+    const w = g.path[0];
+    const dx = w.x - g.x, dy = w.y - g.y;
+    if (Math.abs(dx) > 1e-6) {
+      const step = Math.min(dist, Math.abs(dx));
+      g.x += Math.sign(dx) * step; dist -= step;
+      g.dir = dx > 0 ? 'right' : 'left';
+    } else if (Math.abs(dy) > 1e-6) {
+      const step = Math.min(dist, Math.abs(dy));
+      g.y += Math.sign(dy) * step; dist -= step;
+      g.dir = dy > 0 ? 'down' : 'up';
+    } else g.path.shift();
+  }
+  if (!g.path.length) done();
+}
+
+function enterPen(g) {
+  g.state = 'entering';
+  g.x = DOOR_X; g.y = DOOR_Y;
+  g.path = [
+    { x: DOOR_X, y: centerOf(g.def.home.row) },
+    { x: centerOf(g.def.home.col), y: centerOf(g.def.home.row) }
+  ];
+}
+
+function startLeaving(g) {
+  g.state = 'leaving';
+  g.path = [
+    { x: DOOR_X, y: centerOf(g.def.home.row) },
+    { x: DOOR_X, y: DOOR_Y }
+  ];
+}
+
+function anyLeaving() { return G.ghosts.some(g => g.state === 'leaving'); }
+
+function updateGhost(g, dt) {
+  switch (g.state) {
+    case 'pen': {
+      g.bob += dt * 4;
+      g.y = centerOf(g.def.home.row) + Math.sin(g.bob) * 3;
+      g.x = centerOf(g.def.home.col);
+      g.dir = Math.sin(g.bob) > 0 ? 'down' : 'up';
+      if (g.penWait > 0) g.penWait -= dt;
+      else if (G.penTimer >= g.def.release && !anyLeaving()) startLeaving(g);
+      break;
+    }
+    case 'leaving':
+      followPath(g, 85, dt, () => {
+        g.path = null;
+        snapToCenter(g);
+        g.atCenter = true;
+        g.state = G.frightTimer > 0 ? 'frightened' : G.mode;
+        g.dir = Math.random() < 0.5 ? 'left' : 'right';
+      });
+      break;
+    case 'entering':
+      followPath(g, 150, dt, () => {
+        g.path = null;
+        g.state = 'pen';
+        g.penWait = 0.7;
+        g.bob = 0;
+      });
+      break;
+    default:
+      advance(g, ghostCurrentSpeed(g) * dt, ghostDecide);
+  }
+}
+
+// --------------------------------------------------------------- mode logic
+function setMode(m) {
+  G.mode = m;
+  for (const g of G.ghosts) {
+    if (g.state === 'scatter' || g.state === 'chase') {
+      g.state = m;
+      g.dir = OPP[g.dir];      // enemies reverse when the mode changes
+    }
+  }
+}
+
+function startFright() {
+  G.frightTotal = frightDuration();
+  G.frightTimer = G.frightTotal;
+  G.combo = 0;
+  for (const g of G.ghosts) {
+    if (g.state === 'scatter' || g.state === 'chase') {
+      g.state = 'frightened';
+      g.dir = OPP[g.dir];
+    }
+  }
+}
+
+function endFright() {
+  G.frightTimer = 0;
+  for (const g of G.ghosts) if (g.state === 'frightened') g.state = G.mode;
+}
+
+function updateModes(dt) {
+  if (G.frightTimer > 0) {
+    G.frightTimer -= dt;
+    if (G.frightTimer <= 0) endFright();
+    return;                       // the scatter/chase clock pauses
+  }
+  if (G.modeTime === Infinity) { setModeIfNeeded(); return; }
+  G.modeTime -= dt;
+  if (G.modeTime <= 0) {
+    G.modeIdx = Math.min(G.modeIdx + 1, MODE_SCHEDULE.length - 1);
+    G.modeTime = MODE_SCHEDULE[G.modeIdx][1];
+    setMode(MODE_SCHEDULE[G.modeIdx][0]);
+  }
+}
+function setModeIfNeeded() {
+  for (const g of G.ghosts) {
+    if ((g.state === 'scatter' || g.state === 'chase') && g.state !== G.mode) g.state = G.mode;
+  }
+}
+
+// ---------------------------------------------------------------- collisions
+function addPopup(x, y, value, color) {
+  G.popups.push({ x, y, value, color, t: 0.9 });
+}
+
+function checkCollisions() {
+  const h = G.hero;
+  for (const g of G.ghosts) {
+    if (g.state === 'pen' || g.state === 'leaving' || g.state === 'entering' || g.state === 'eaten') continue;
+    let dx = g.x - h.x;
+    if (dx > W / 2) dx -= W; else if (dx < -W / 2) dx += W;
+    const dy = g.y - h.y;
+    if (dx * dx + dy * dy > 81) continue;
+    if (g.state === 'frightened') {
+      const pts = 200 * Math.pow(2, Math.min(G.combo, 3));
+      G.combo++;
+      G.score += pts;
+      g.state = 'eaten';
+      g.atCenter = true;
+      snapToCenter(g);
+      addPopup(g.x, g.y, pts, '#8ef7ff');
+      G.freeze = EAT_FREEZE;
+      sfx.eatGhost();
+    } else {
+      G.screen = 'dying';
+      G.dying = DEATH_TIME;
+      sfx.death();
+    }
+    return;
+  }
+}
+
+function afterDeath() {
+  G.lives--;
+  if (G.lives <= 0) {
+    G.high = Math.max(G.high, G.score);
+    G.screen = 'gameover';
+  } else {
+    resetActors();
+    G.screen = 'playing';
+    G.ready = 1.6;
+  }
+}
+
+function nextLevel() { startLevel(G.level + 1); }
+
+// -------------------------------------------------------------- bonus item
+function checkBonusSpawn() {
+  if ((G.bonus.spawned === 0 && G.dotsEaten >= 70) ||
+      (G.bonus.spawned === 1 && G.dotsEaten >= 170)) {
+    G.bonus.spawned++;
+    G.bonus.active = true;
+    G.bonus.timer = 9;
+  }
+}
+function updateBonus(dt) {
+  if (G.bonus.active) {
+    G.bonus.timer -= dt;
+    if (G.bonus.timer <= 0) G.bonus.active = false;
+  }
+}
+
+// ---------------------------------------------------------------- game loop
+function update(dt) {
+  G.t += dt;
+  if (G.screen === 'playing') {
+    if (G.freeze > 0) {
+      G.freeze -= dt;
+    } else if (G.ready > 0) {
+      G.ready -= dt;
+      for (const g of G.ghosts) if (g.state === 'pen') { g.bob += dt * 4; g.y = centerOf(g.def.home.row) + Math.sin(g.bob) * 3; }
+    } else {
+      G.penTimer += dt;
+      updateModes(dt);
+      updateHero(dt);
+      if (G.screen === 'playing') {
+        for (const g of G.ghosts) updateGhost(g, dt);
+        checkCollisions();
+      }
+      updateBonus(dt);
+    }
+  } else if (G.screen === 'dying') {
+    G.dying -= dt;
+    if (G.dying <= 0) afterDeath();
+  } else if (G.screen === 'levelclear') {
+    G.clearTimer -= dt;
+    if (G.clearTimer <= 0) nextLevel();
+  }
+  G.high = Math.max(G.high, G.score);
+  for (const p of G.popups) p.t -= dt;
+  G.popups = G.popups.filter(p => p.t > 0);
+  publish();
+}
+
+// --------------------------------------------------------------- test hook
+function reportMode(g) {
+  if (g.state === 'pen' || g.state === 'leaving') return 'pen';
+  if (g.state === 'entering') return 'eaten';
+  return g.state;   // scatter | chase | frightened | eaten
+}
+function publish() {
+  const h = G.hero;
+  window.gameState = {
+    screen: G.screen,
+    score: G.score, highScore: G.high, lives: G.lives,
+    level: G.level, dotsLeft: G.dotsLeft,
+    hero: { col: wrapCol(tileOf(h.x)), row: tileOf(h.y), dir: h.dir },
+    enemies: G.ghosts.map(g => ({ col: wrapCol(tileOf(g.x)), row: tileOf(g.y), mode: reportMode(g) }))
+  };
+}
+
+// -------------------------------------------------------------------- audio
+const sfx = (() => {
+  let actx = null, master = null, muted = false;
+  function init() {
+    if (actx) { if (actx.state === 'suspended') actx.resume(); return; }
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      actx = new AC();
+      master = actx.createGain();
+      master.gain.value = muted ? 0 : 0.22;
+      master.connect(actx.destination);
+    } catch (e) { actx = null; }
+  }
+  function tone(f0, f1, dur, wave, vol, delay) {
+    if (!actx || muted) return;
+    const t0 = actx.currentTime + (delay || 0);
+    const o = actx.createOscillator(), g = actx.createGain();
+    o.type = wave || 'square';
+    o.frequency.setValueAtTime(f0, t0);
+    if (f1 && f1 !== f0) o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t0 + dur);
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.linearRampToValueAtTime(vol === undefined ? 0.3 : vol, t0 + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    o.connect(g); g.connect(master);
+    o.start(t0); o.stop(t0 + dur + 0.03);
+  }
+  let tick = 0;
+  return {
+    init,
+    isMuted: () => muted,
+    toggle() {
+      muted = !muted;
+      if (master) master.gain.value = muted ? 0 : 0.22;
+      return muted;
+    },
+    dot() { tick ^= 1; tone(tick ? 540 : 680, tick ? 500 : 640, 0.055, 'square', 0.16); },
+    pellet() { tone(200, 620, 0.26, 'sawtooth', 0.22); tone(100, 300, 0.3, 'triangle', 0.18); },
+    eatGhost() { tone(260, 980, 0.25, 'triangle', 0.26); tone(520, 1500, 0.2, 'square', 0.1, 0.05); },
+    death() {
+      tone(600, 120, 0.45, 'sawtooth', 0.26);
+      tone(420, 90, 0.4, 'square', 0.16, 0.25);
+      tone(240, 50, 0.5, 'triangle', 0.2, 0.55);
+    },
+    bonus() { tone(880, 880, 0.09, 'square', 0.2); tone(1320, 1320, 0.14, 'square', 0.2, 0.09); },
+    start() { tone(330, 330, 0.1, 'square', 0.18); tone(494, 494, 0.1, 'square', 0.18, 0.1); tone(660, 660, 0.16, 'square', 0.18, 0.2); },
+    levelClear() { tone(660, 660, 0.1, 'triangle', 0.2); tone(880, 880, 0.1, 'triangle', 0.2, 0.1); tone(1100, 1320, 0.22, 'triangle', 0.2, 0.2); }
+  };
+})();
+
+// -------------------------------------------------------------------- input
+function togglePause() {
+  if (G.screen === 'playing' || G.screen === 'dying') {
+    G.prevScreen = G.screen;
+    G.screen = 'paused';
+  } else if (G.screen === 'paused') {
+    G.screen = G.prevScreen || 'playing';
+  }
+}
+
+const KEYMAP = {
+  ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right',
+  w: 'up', a: 'left', s: 'down', d: 'right',
+  W: 'up', A: 'left', S: 'down', D: 'right'
+};
+
+window.addEventListener('keydown', e => {
+  sfx.init();                       // audio only starts after a user action
+  const k = e.key;
+  if (KEYMAP[k]) {
+    e.preventDefault();
+    if (G.screen === 'start' || G.screen === 'gameover') { newGame(); return; }
+    setWant(KEYMAP[k]);
+    return;
+  }
+  if (k === 'p' || k === 'P' || k === 'Escape') { e.preventDefault(); togglePause(); return; }
+  if (k === 'm' || k === 'M') { sfx.toggle(); return; }
+  if (k === 'Enter' || k === ' ') {
+    e.preventDefault();
+    if (G.screen === 'start' || G.screen === 'gameover') newGame();
+    else if (G.screen === 'paused') togglePause();
+    return;
+  }
+  if (k === 'r' || k === 'R') { if (G.screen !== 'playing') newGame(); }
+}, { passive: false });
+
+// touch: a swipe sets the direction
+let touch = null;
+function pointerStart(x, y) {
+  sfx.init();
+  touch = { x, y };
+  if (G.screen === 'start' || G.screen === 'gameover') newGame();
+}
+function pointerEnd(x, y) {
+  if (!touch) return;
+  const dx = x - touch.x, dy = y - touch.y;
+  touch = null;
+  if (Math.max(Math.abs(dx), Math.abs(dy)) < 18) return;
+  setWant(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up'));
+}
+const canvas = document.getElementById('game');
+canvas.addEventListener('touchstart', e => { const t = e.changedTouches[0]; pointerStart(t.clientX, t.clientY); e.preventDefault(); }, { passive: false });
+canvas.addEventListener('touchend', e => { const t = e.changedTouches[0]; pointerEnd(t.clientX, t.clientY); e.preventDefault(); }, { passive: false });
+canvas.addEventListener('mousedown', e => pointerStart(e.clientX, e.clientY));
+canvas.addEventListener('mouseup', e => pointerEnd(e.clientX, e.clientY));
+
+// ----------------------------------------------------------------- rendering
+const ctx = canvas.getContext('2d');
+let mazeSprite = null, mazeFlash = null, viewScale = 1;
+
+function resize() {
+  const dpr = Math.min(window.devicePixelRatio || 1, 3);
+  const s = Math.max(0.25, Math.min(window.innerWidth / W, (window.innerHeight) / H));
+  canvas.width = Math.round(W * s * dpr);
+  canvas.height = Math.round(H * s * dpr);
+  canvas.style.width = Math.round(W * s) + 'px';
+  canvas.style.height = Math.round(H * s) + 'px';
+  ctx.setTransform(s * dpr, 0, 0, s * dpr, 0, 0);
+  viewScale = s * dpr;
+  mazeSprite = renderMazeSprite(viewScale, '#4169ff', '#0b1130');
+  mazeFlash = renderMazeSprite(viewScale, '#ffffff', '#2a3570');
+}
+window.addEventListener('resize', resize);
+
+function renderMazeSprite(k, line, fill) {
+  const cv = document.createElement('canvas');
+  cv.width = Math.round(W * k); cv.height = Math.round(H * k);
+  const c2 = cv.getContext('2d');
+  c2.setTransform(k, 0, 0, k, 0, 0);
+  const openish = ch => ch === ' ' || ch === '=' || ch === '-';
+
+  // wall bodies
+  c2.fillStyle = fill;
+  for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
+    if (BASE[r][c] === '#') c2.fillRect(c * TILE, r * TILE, TILE, TILE);
+  }
+  // neon outlines on every wall face that touches a corridor
+  c2.strokeStyle = line;
+  c2.lineWidth = 2.6;
+  c2.lineCap = 'round';
+  c2.shadowColor = line;
+  c2.shadowBlur = 7;
+  c2.beginPath();
+  for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
+    if (BASE[r][c] !== '#') continue;
+    const x = c * TILE, y = r * TILE;
+    if (openish(baseAt(c, r - 1))) { c2.moveTo(x + 1.4, y + 1.3); c2.lineTo(x + TILE - 1.4, y + 1.3); }
+    if (openish(baseAt(c, r + 1))) { c2.moveTo(x + 1.4, y + TILE - 1.3); c2.lineTo(x + TILE - 1.4, y + TILE - 1.3); }
+    if (openish(baseAt(c - 1, r))) { c2.moveTo(x + 1.3, y + 1.4); c2.lineTo(x + 1.3, y + TILE - 1.4); }
+    if (openish(baseAt(c + 1, r))) { c2.moveTo(x + TILE - 1.3, y + 1.4); c2.lineTo(x + TILE - 1.3, y + TILE - 1.4); }
+  }
+  c2.stroke();
+  c2.shadowBlur = 0;
+
+  // pen gate
+  c2.strokeStyle = '#ff9ad5';
+  c2.lineWidth = 3;
+  c2.beginPath();
+  for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
+    if (BASE[r][c] === '-') { c2.moveTo(c * TILE, r * TILE + TILE / 2); c2.lineTo(c * TILE + TILE, r * TILE + TILE / 2); }
+  }
+  c2.stroke();
+  return cv;
+}
+
+function drawItems() {
+  const pulse = 0.55 + 0.45 * Math.sin(G.t * 6);
+  for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
+    const it = items[r][c];
+    if (!it) continue;
+    const x = centerOf(c), y = centerOf(r);
+    if (it === 1) {
+      ctx.fillStyle = '#ffd9a8';
+      ctx.fillRect(x - 1.5, y - 1.5, 3, 3);
+    } else {
+      ctx.fillStyle = '#fff1b0';
+      ctx.shadowColor = '#ffcc55';
+      ctx.shadowBlur = 10 * pulse;
+      ctx.beginPath();
+      ctx.arc(x, y, 3.2 + pulse * 1.6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.shadowBlur = 0;
+    }
+  }
+}
+
+function drawBonus() {
+  if (!G.bonus.active) return;
+  const x = centerOf(BONUS_TILE.col), y = centerOf(BONUS_TILE.row);
+  const blink = G.bonus.timer < 2.5 && Math.floor(G.bonus.timer * 6) % 2 === 0;
+  if (blink) return;
+  const sp = 1 + 0.1 * Math.sin(G.t * 8);
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(Math.sin(G.t * 2) * 0.25);
+  ctx.scale(sp, sp);
+  ctx.shadowColor = '#ffe66d'; ctx.shadowBlur = 12;
+  ctx.fillStyle = '#ffe66d';
+  ctx.beginPath();
+  ctx.moveTo(0, -8); ctx.lineTo(7, 0); ctx.lineTo(0, 8); ctx.lineTo(-7, 0);
+  ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#ff7bd5';
+  ctx.beginPath();
+  ctx.moveTo(0, -3.5); ctx.lineTo(3, 0); ctx.lineTo(0, 3.5); ctx.lineTo(-3, 0);
+  ctx.closePath(); ctx.fill();
+  ctx.restore();
+  ctx.shadowBlur = 0;
+}
+
+function drawHero() {
+  const h = G.hero;
+  const dying = G.screen === 'dying';
+  const p = dying ? 1 - Math.max(0, G.dying) / DEATH_TIME : 0;
+  let mouth;
+  if (dying) mouth = 0.02 + p * 0.98;
+  else mouth = h.stopped ? 0.06 : 0.04 + Math.abs(Math.sin(h.anim)) * 0.30;
+  const radius = 7.6 * (dying ? Math.max(0, 1 - p * 0.75) : 1);
+  const base = { right: 0, down: 0.5, left: 1, up: 1.5 }[h.dir] || 0;
+
+  if (dying && p > 0.8) {
+    ctx.strokeStyle = 'rgba(255,225,77,' + (1 - (p - 0.8) / 0.2) + ')';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(h.x, h.y, 8 + (p - 0.8) * 70, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  if (radius <= 0.4) return;
+
+  ctx.save();
+  ctx.shadowColor = '#ffe14d'; ctx.shadowBlur = 12;
+  ctx.fillStyle = '#ffe14d';
+  ctx.beginPath();
+  ctx.moveTo(h.x, h.y);
+  ctx.arc(h.x, h.y, radius, (base + mouth) * Math.PI, (base - mouth + 2) * Math.PI);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+
+  // small eye, set back from the direction of travel
+  if (!dying) {
+    const d = DIRS[h.dir] || DIRS.left;
+    const ex = h.x + (d.y !== 0 ? 3 : -d.x * 2);
+    const ey = h.y + (d.x !== 0 ? -3.2 : -d.y * 2);
+    ctx.fillStyle = '#6b4a00';
+    ctx.beginPath();
+    ctx.arc(ex, ey, 1.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+function drawGhost(g) {
+  const x = g.x, y = g.y;
+  const fr = g.state === 'frightened';
+  const flashing = fr && G.frightTimer < 2 && Math.floor(G.frightTimer * 9) % 2 === 0;
+  const eyesOnly = g.state === 'eaten' || g.state === 'entering';
+  const wob = Math.sin(G.t * 12 + g.index) * 1.2;
+
+  if (!eyesOnly) {
+    const col = fr ? (flashing ? '#ffffff' : '#2b3cff') : g.def.color;
+    ctx.save();
+    ctx.shadowColor = col; ctx.shadowBlur = 10;
+    ctx.fillStyle = col;
+    ctx.beginPath();
+    ctx.arc(x, y - 1, 7, Math.PI, 0);
+    ctx.lineTo(x + 7, y + 4);
+    ctx.lineTo(x + 4.6, y + 6.6 + wob * 0.3);
+    ctx.lineTo(x + 2.3, y + 4);
+    ctx.lineTo(x, y + 6.6 - wob * 0.3);
+    ctx.lineTo(x - 2.3, y + 4);
+    ctx.lineTo(x - 4.6, y + 6.6 + wob * 0.3);
+    ctx.lineTo(x - 7, y + 4);
+    ctx.closePath();
+    ctx.fill();
+    // little crest so the enemies do not look like anybody else's ghosts
+    ctx.fillStyle = 'rgba(255,255,255,.65)';
+    ctx.fillRect(x - 1, y - 11, 2, 3);
+    ctx.restore();
+  }
+
+  if (fr && !flashing) {
+    ctx.fillStyle = '#d8e6ff';
+    ctx.beginPath(); ctx.arc(x - 2.6, y - 2, 1.7, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(x + 2.6, y - 2, 1.7, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#d8e6ff'; ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(x - 4.5, y + 2.6);
+    for (let i = 0; i < 3; i++) {
+      ctx.lineTo(x - 4.5 + i * 3 + 1.5, y + 1);
+      ctx.lineTo(x - 4.5 + i * 3 + 3, y + 2.6);
+    }
+    ctx.stroke();
+    return;
+  }
+  if (fr && flashing) {
+    ctx.fillStyle = '#2b3cff';
+    ctx.beginPath(); ctx.arc(x - 2.6, y - 2, 1.7, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(x + 2.6, y - 2, 1.7, 0, Math.PI * 2); ctx.fill();
+    return;
+  }
+  const d = DIRS[g.dir] || DIRS.left;
+  ctx.fillStyle = '#f2f6ff';
+  ctx.beginPath(); ctx.ellipse(x - 2.7, y - 2, 2.6, 3, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(x + 2.7, y - 2, 2.6, 3, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#1b2a6b';
+  ctx.beginPath(); ctx.arc(x - 2.7 + d.x * 1.3, y - 2 + d.y * 1.5, 1.4, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(x + 2.7 + d.x * 1.3, y - 2 + d.y * 1.5, 1.4, 0, Math.PI * 2); ctx.fill();
+}
+
+function drawText(s, x, y, size, color, align, glow) {
+  ctx.font = 'bold ' + size + 'px "Courier New", Courier, monospace';
+  ctx.textAlign = align || 'left';
+  ctx.textBaseline = 'middle';
+  if (glow) { ctx.shadowColor = glow; ctx.shadowBlur = 12; }
+  ctx.fillStyle = color;
+  ctx.fillText(s, x, y);
+  ctx.shadowBlur = 0;
+}
+
+function drawHeroIcon(x, y, r) {
+  ctx.fillStyle = '#ffe14d';
+  ctx.beginPath();
+  ctx.moveTo(x, y);
+  ctx.arc(x, y, r, 0.22 * Math.PI, 1.78 * Math.PI);
+  ctx.closePath();
+  ctx.fill();
+}
+
+function drawHUD() {
+  drawText('SCORE', 14, 12, 12, '#7fa6ff');
+  drawText(String(G.score).padStart(6, '0'), 14, 30, 16, '#ffffff', 'left', '#4169ff');
+  drawText('HIGH', W - 14, 12, 12, '#7fa6ff', 'right');
+  drawText(String(G.high).padStart(6, '0'), W - 14, 30, 16, '#ffffff', 'right', '#4169ff');
+  drawText('LUMEN WARREN', W / 2, 12, 12, '#ff8de0', 'center');
+  drawText('LEVEL ' + G.level, W / 2, 30, 14, '#5df0ff', 'center');
+
+  for (let i = 0; i < Math.max(0, G.lives); i++) drawHeroIcon(22 + i * 22, 558, 7);
+  drawText(sfx.isMuted() ? 'MUTED (M)' : 'SOUND ON (M)', W - 14, 558, 11, '#5b7bc8', 'right');
+}
+
+function overlayPanel(h) {
+  ctx.fillStyle = 'rgba(3,5,16,.86)';
+  ctx.fillRect(0, H / 2 - h / 2, W, h);
+  ctx.strokeStyle = 'rgba(95,140,255,.55)';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(1, H / 2 - h / 2, W - 2, h);
+}
+
+function drawOverlays() {
+  if (G.screen === 'start') {
+    ctx.fillStyle = 'rgba(3,5,16,.82)';
+    ctx.fillRect(0, 0, W, H);
+    drawText('LUMEN', W / 2, 150, 54, '#ffe14d', 'center', '#ff9c2a');
+    drawText('WARREN', W / 2, 200, 54, '#5df0ff', 'center', '#2b7bff');
+    drawText('guide GLIM, eat every spark', W / 2, 246, 14, '#cfe3ff', 'center');
+
+    const rows = [
+      ['BLAZE', 'hunts you down', ENEMY_DEFS[0].color],
+      ['HUSH', 'cuts you off ahead', ENEMY_DEFS[1].color],
+      ['COIL', 'flanks with BLAZE', ENEMY_DEFS[2].color],
+      ['WARY', 'shies away up close', ENEMY_DEFS[3].color]
+    ];
+    rows.forEach((r, i) => {
+      const y = 296 + i * 26;
+      ctx.save(); ctx.translate(0, 0);
+      const fake = { x: 96, y: y, index: i, state: 'scatter', dir: 'right', def: ENEMY_DEFS[i] };
+      drawGhost(fake);
+      ctx.restore();
+      drawText(r[0], 112, y, 14, r[2]);
+      drawText(r[1], 190, y, 13, '#9fb6e8');
+    });
+
+    drawText('ARROWS / WASD  move', W / 2, 424, 13, '#cfe3ff', 'center');
+    drawText('P or ESC pause    M mute    swipe on touch', W / 2, 446, 13, '#cfe3ff', 'center');
+    drawText('BIG SPARKS MAKE THEM EDIBLE  200-400-800-1600', W / 2, 470, 12, '#ffb44a', 'center');
+    const blink = Math.floor(G.t * 2) % 2 === 0;
+    if (blink) drawText('PRESS ENTER OR TAP TO START', W / 2, 510, 16, '#ffffff', 'center', '#4169ff');
+    return;
+  }
+  if (G.screen === 'paused') {
+    overlayPanel(110);
+    drawText('PAUSED', W / 2, H / 2 - 14, 34, '#ffffff', 'center', '#4169ff');
+    drawText('P or ESC to resume', W / 2, H / 2 + 22, 14, '#9fb6e8', 'center');
+    return;
+  }
+  if (G.screen === 'gameover') {
+    overlayPanel(150);
+    drawText('GAME OVER', W / 2, H / 2 - 40, 34, '#ff4b5c', 'center', '#ff4b5c');
+    drawText('SCORE  ' + G.score, W / 2, H / 2 + 2, 18, '#ffffff', 'center');
+    drawText('HIGH   ' + G.high, W / 2, H / 2 + 28, 14, '#5df0ff', 'center');
+    const blink = Math.floor(G.t * 2) % 2 === 0;
+    if (blink) drawText('PRESS ENTER / R TO PLAY AGAIN', W / 2, H / 2 + 56, 14, '#ffe14d', 'center');
+    return;
+  }
+  if (G.screen === 'levelclear') {
+    messageBox();
+    drawText('LEVEL ' + G.level, W / 2, 352, 16, '#5df0ff', 'center', '#2b7bff');
+    drawText('CLEARED!', W / 2, 372, 16, '#ffffff', 'center', '#4169ff');
+    return;
+  }
+  if (G.screen === 'playing' && G.ready > 0) {
+    messageBox();
+    drawText('LEVEL ' + G.level, W / 2, 352, 16, '#5df0ff', 'center', '#2b7bff');
+    drawText('READY!', W / 2, 372, 16, '#ffe14d', 'center', '#ff9c2a');
+  }
+}
+
+// small plate for the in-maze messages, kept clear of the hero's start tile
+function messageBox() {
+  ctx.fillStyle = 'rgba(3,5,16,.88)';
+  ctx.fillRect(W / 2 - 92, 338, 184, 45);
+  ctx.strokeStyle = 'rgba(95,140,255,.5)';
+  ctx.lineWidth = 1.5;
+  ctx.strokeRect(W / 2 - 92, 338, 184, 45);
+}
+
+function render() {
+  ctx.clearRect(0, 0, W, H);
+  ctx.fillStyle = '#05060f';
+  ctx.fillRect(0, 0, W, H);
+
+  const flash = G.screen === 'levelclear' && Math.floor(G.clearTimer * 6) % 2 === 0;
+  const sprite = flash ? mazeFlash : mazeSprite;
+  if (sprite) ctx.drawImage(sprite, 0, 0, W, H);
+
+  if (G.screen !== 'levelclear') {
+    drawItems();
+    drawBonus();
+  }
+
+  if (G.screen !== 'levelclear') {
+    if (G.screen !== 'dying') for (const g of G.ghosts) drawGhost(g);
+    drawHero();
+  }
+
+  for (const p of G.popups) {
+    drawText(String(p.value), p.x, p.y - (0.9 - p.t) * 14, 12, p.color, 'center');
+  }
+
+  drawOverlays();
+  drawHUD();   // score / high score / lives stay visible on every screen
+}
+
+// --------------------------------------------------------------------- boot
+buildMaze();
+buildDoorField();
+G.dotsLeft = countDots();
+resetActors();
+publish();
+resize();
+
+let last = performance.now();
+function frame(now) {
+  let dt = (now - last) / 1000;
+  last = now;
+  if (dt > 0.05) dt = 0.05;       // frame-rate independent, clamped
+  update(dt);
+  render();
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

@@ -1,0 +1,642 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Cavern Chomper</title>
+<style>
+  html,body{margin:0;height:100%;background:#000;overflow:hidden;}
+  body{display:flex;align-items:center;justify-content:center;}
+  canvas{background:#000;image-rendering:pixelated;touch-action:none;}
+</style>
+</head>
+<body>
+<!--
+  CAVERN CHOMPER  — an original maze-chase game
+  CONTROLS:
+    Arrow keys or WASD .... move Chomper (turns are buffered)
+    Swipe ................. move on touch screens
+    P or Escape ........... pause / resume
+    M ..................... mute / unmute sound
+    Enter / Space ......... start or restart
+-->
+<canvas id="game" width="448" height="576"></canvas>
+<script>
+"use strict";
+(function(){
+// ---------- constants ----------
+const TILE=16, COLS=28, ROWS=31, W=448, H=576, TOP=40;
+const DIRS={up:{x:0,y:-1},down:{x:0,y:1},left:{x:-1,y:0},right:{x:1,y:0},none:{x:0,y:0}};
+function opposite(d){return d==='up'?'down':d==='down'?'up':d==='left'?'right':d==='right'?'left':'none';}
+
+// ---------- maze data (28 wide, 31 tall, left-right symmetric) ----------
+// '#'=wall  '.'=dot  'o'=power pellet  ' '=empty path  '-'=pen door
+const MAZE=[
+"############################",
+"#............##............#",
+"#.####.#####.##.#####.####.#",
+"#o####.#####.##.#####.####o#",
+"#.####.#####.##.#####.####.#",
+"#..........................#",
+"#.####.##.########.##.####.#",
+"#.####.##.########.##.####.#",
+"#......##....##....##......#",
+"######.#####.##.#####.######",
+"######.#####.##.#####.######",
+"######.##..........##.######",
+"######.## ###--### ##.######",
+"######.## #      # ##.######",
+"      .   #      #   .      ",
+"######.## #      # ##.######",
+"######.## ######## ##.######",
+"######.##          ##.######",
+"######.#####.##.#####.######",
+"######.#####.##.#####.######",
+"#............##............#",
+"#.####.#####.##.#####.####.#",
+"#o####.#####.##.#####.####o#",
+"#.####.#####.##.#####.####.#",
+"#..........................#",
+"#.####.##.########.##.####.#",
+"#.####.##.########.##.####.#",
+"#......##....##....##......#",
+"#.##########.##.##########.#",
+"#..........................#",
+"############################"
+];
+
+// ---------- canvas / scaling ----------
+const canvas=document.getElementById('game');
+const ctx=canvas.getContext('2d');
+let dpr=1;
+function resize(){
+  dpr=window.devicePixelRatio||1;
+  canvas.width=Math.round(W*dpr);
+  canvas.height=Math.round(H*dpr);
+  const s=Math.min(window.innerWidth/W, window.innerHeight/H);
+  canvas.style.width=(W*s)+'px';
+  canvas.style.height=(H*s)+'px';
+}
+window.addEventListener('resize',resize);
+resize();
+
+// ---------- game state ----------
+let screen='start';         // start|playing|paused|dying|levelclear|gameover
+let prevScreen='playing';
+let score=0, highScore=0, lives=3, level=1;
+let dots=[], totalDots=0, dotsLeft=0, thresholds=[0,0];
+let hero=null, enemies=[];
+let globalMode='scatter', modeIndex=0, modeTimer=0;
+let frightTimer=0, penTimer=0, eatChain=0;
+let readyTimer=0, dyingTimer=0, lcTimer=0;
+let animTime=0;
+let enemySpeed=72, heroSpeed=76, frightSpeed=44, frightTime=7;
+const EATEN_SPEED=160, TUNNEL_MUL=0.55, PEN_SPEED=50;
+let bonusActive=false, bonusTimer=0, bonusesSpawned=0, bonusValue=200;
+let floats=[];
+let dotToggle=false;
+
+const schedule=[
+  {mode:'scatter',t:7},{mode:'chase',t:20},
+  {mode:'scatter',t:7},{mode:'chase',t:20},
+  {mode:'scatter',t:5},{mode:'chase',t:20},
+  {mode:'scatter',t:5},{mode:'chase',t:Infinity}
+];
+
+const EINFO=[
+  {color:'#ff4040',corner:{c:25,r:1}},   // Blaze  - direct chaser
+  {color:'#ff9bd1',corner:{c:2,r:1}},    // Rosa   - aims ahead
+  {color:'#45d6ff',corner:{c:26,r:29}},  // Aqua   - uses Blaze position
+  {color:'#ffb24a',corner:{c:1,r:29}}    // Tango  - keeps distance
+];
+
+// ---------- helpers ----------
+function isWall(nc,nr){
+  if(nr===14 && (nc<0||nc>27)) return false; // tunnel wrap is open
+  if(nr<0||nr>=ROWS||nc<0||nc>=COLS) return true;
+  const ch=MAZE[nr][nc];
+  return ch==='#'||ch==='-';
+}
+function adjCenter(col,row,dir){
+  const d=DIRS[dir];
+  return {x:(col+d.x)*TILE+8, y:(row+d.y)*TILE+8};
+}
+function canGo(dir,col,row){
+  const d=DIRS[dir];
+  return !isWall(col+d.x,row+d.y);
+}
+function tileOf(e){return {c:Math.floor(e.x/TILE), r:Math.floor(e.y/TILE)};}
+
+// move an entity between tile centres, deciding direction at each centre
+function moveEntity(e,dt,decide){
+  let budget=e.speed*dt, guard=0;
+  while(budget>0 && guard++<2000){
+    if(!e.movingTo){
+      const col=Math.round((e.x-8)/TILE), row=Math.round((e.y-8)/TILE);
+      e.x=col*TILE+8; e.y=row*TILE+8;
+      decide(e,col,row);
+      if(!e.movingTo) break;          // blocked / stopped
+    }
+    const dx=e.movingTo.x-e.x, dy=e.movingTo.y-e.y;
+    const dist=Math.abs(dx)+Math.abs(dy);
+    if(budget>=dist){
+      e.x=e.movingTo.x; e.y=e.movingTo.y; budget-=dist; e.movingTo=null;
+      if(e.x<0) e.x+=W; else if(e.x>=W) e.x-=W;   // tunnel wrap
+    }else{
+      e.x+=Math.sign(dx)*budget; e.y+=Math.sign(dy)*budget; budget=0;
+    }
+  }
+}
+
+function decideHero(e,col,row){
+  e.from={x:e.x,y:e.y};
+  if(e.nextDir && canGo(e.nextDir,col,row)) e.dir=e.nextDir;
+  if(canGo(e.dir,col,row)) e.movingTo=adjCenter(col,row,e.dir);
+  else e.movingTo=null;
+}
+
+function heroTile(){return {c:Math.floor(hero.x/TILE), r:Math.floor(hero.y/TILE)};}
+
+function getTarget(e){
+  if(e.eaten) return {c:13,r:11};
+  if(globalMode==='scatter') return e.corner;
+  const h=heroTile(), d=DIRS[hero.dir]||DIRS.none;
+  if(e.pers===0) return {c:h.c, r:h.r};
+  if(e.pers===1) return {c:h.c+4*d.x, r:h.r+4*d.y};
+  if(e.pers===2){
+    const a={c:h.c+2*d.x, r:h.r+2*d.y};
+    const b=tileOf(enemies[0]);
+    return {c:2*a.c-b.c, r:2*a.r-b.r};
+  }
+  // pers 3: keep distance
+  const dist=Math.hypot(e.x-hero.x,e.y-hero.y)/TILE;
+  return dist>8 ? {c:h.c,r:h.r} : e.corner;
+}
+
+function decideEnemy(e,col,row){
+  if(e.eaten && col===13 && row===11){ // eyes arrived at pen gate
+    e.penState='entering'; e.x=216; e.y=184; e.movingTo=null; return;
+  }
+  const order=['up','left','down','right'];
+  let choices=[];
+  for(const d of order){
+    if(d===opposite(e.dir)) continue;
+    if(canGo(d,col,row)) choices.push(d);
+  }
+  if(choices.length===0) choices=[opposite(e.dir)]; // dead end
+  let dir;
+  if(e.frightened && !e.eaten){
+    dir=choices[Math.floor(Math.random()*choices.length)];
+  }else{
+    const t=getTarget(e); let best=Infinity;
+    for(const d of choices){
+      const v=DIRS[d], a=col+v.x, b=row+v.y;
+      const dd=(a-t.c)*(a-t.c)+(b-t.r)*(b-t.r);
+      if(dd<best){best=dd;dir=d;}
+    }
+  }
+  e.dir=dir; e.from={x:e.x,y:e.y}; e.movingTo=adjCenter(col,row,dir);
+}
+
+function reverseEnemy(e){
+  if(e.movingTo){ const t=e.from; e.from=e.movingTo; e.movingTo=t; }
+  e.dir=opposite(e.dir);
+}
+function reverseAll(){
+  for(const e of enemies){
+    if(e.penState==='out' && !e.eaten) reverseEnemy(e);
+  }
+}
+
+// ---------- pen (scripted) movement ----------
+function penMove(e,dt){
+  const s=PEN_SPEED;
+  if(e.penState==='entering'){
+    e.x=216;
+    e.y=Math.min(232, e.y+s*dt);
+    if(e.y>=232){ e.y=232; e.eaten=false; e.frightened=false; e.penState='exiting'; e.exitDelay=0.3; }
+    return;
+  }
+  if(e.penState==='in'){
+    e.y+=e.bobDir*22*dt;
+    if(e.y>238){e.y=238;e.bobDir=-1;}
+    if(e.y<226){e.y=226;e.bobDir=1;}
+    if(penTimer>=e.releaseTime) e.penState='exiting';
+    return;
+  }
+  if(e.penState==='exiting'){
+    if(e.exitDelay>0){ e.exitDelay-=dt; return; }
+    if(Math.abs(e.x-216)>0.6){
+      e.x+=Math.sign(216-e.x)*Math.min(Math.abs(216-e.x), s*dt);
+      e.y+=Math.sign(232-e.y)*Math.min(Math.abs(232-e.y), s*dt);
+      return;
+    }
+    e.x=216;
+    if(e.y>184){ e.y=Math.max(184, e.y-s*dt); return; }
+    e.y=184; e.penState='out'; e.dir='left'; e.movingTo=null; e.from={x:e.x,y:e.y};
+  }
+}
+
+// ---------- setup ----------
+function setDifficulty(){
+  const m=Math.min(1.5, 1+0.03*(level-1));
+  enemySpeed=72*m;
+  heroSpeed=76*(1+0.02*(level-1));
+  frightSpeed=44*m;
+  frightTime=Math.max(1.5, 7-0.6*(level-1));
+}
+function buildDots(){
+  dots=[]; totalDots=0;
+  for(let r=0;r<ROWS;r++){
+    const row=[];
+    for(let c=0;c<COLS;c++){
+      const ch=MAZE[r][c];
+      if(ch==='.'){row.push(1);totalDots++;}
+      else if(ch==='o'){row.push(2);totalDots++;}
+      else row.push(0);
+    }
+    dots.push(row);
+  }
+  dotsLeft=totalDots;
+  thresholds=[Math.floor(totalDots*0.3), Math.floor(totalDots*0.65)];
+}
+function resetActors(){
+  hero={x:216,y:24*TILE+8,dir:'left',nextDir:null,speed:heroSpeed,movingTo:null,from:{x:216,y:24*TILE+8}};
+  globalMode='scatter'; modeIndex=0; modeTimer=0; frightTimer=0; penTimer=0; eatChain=0;
+  const cols=[13,11,15,16], rel=[0,3,6,9];
+  enemies=[];
+  for(let i=0;i<4;i++){
+    const x=(i===0?216:cols[i]*TILE+8), y=232;
+    enemies.push({
+      x,y,dir:'left',movingTo:null,from:{x,y},speed:0,
+      eaten:false,frightened:false,penState:'in',releaseTime:rel[i],
+      bobDir:(i%2?1:-1),exitDelay:0,
+      color:EINFO[i].color,corner:EINFO[i].corner,pers:i
+    });
+  }
+  bonusActive=false; floats=[];
+}
+function initLevel(resetDots){
+  setDifficulty();
+  if(resetDots){ buildDots(); bonusesSpawned=0; }
+  resetActors();
+  bonusValue=200+level*50;
+  readyTimer=2;
+}
+function startGame(){
+  score=0; lives=3; level=1;
+  initLevel(true);
+  screen='playing';
+}
+
+// ---------- gameplay ----------
+function advanceMode(dt){
+  const cur=schedule[modeIndex];
+  if(cur.t===Infinity) return;
+  modeTimer+=dt;
+  if(modeTimer>=cur.t){
+    modeIndex++; modeTimer=0;
+    const nm=schedule[modeIndex].mode;
+    if(nm!==globalMode){ globalMode=nm; reverseAll(); }
+  }
+}
+function startFright(){
+  eatChain=0; frightTimer=frightTime;
+  for(const e of enemies){
+    if(!e.eaten){ e.frightened=true; if(e.penState==='out') reverseEnemy(e); }
+  }
+}
+function eatDots(){
+  const col=Math.round((hero.x-8)/TILE), row=Math.round((hero.y-8)/TILE);
+  if(col<0||col>=COLS||row<0||row>=ROWS) return;
+  const v=dots[row][col];
+  if(v===1){ dots[row][col]=0; dotsLeft--; score+=10; playSound('dot'); }
+  else if(v===2){ dots[row][col]=0; dotsLeft--; score+=50; playSound('power'); startFright(); }
+}
+function eatEnemy(e){
+  const pts=200*Math.pow(2,Math.min(eatChain,3));
+  score+=pts; eatChain++;
+  e.eaten=true; e.frightened=false;
+  floats.push({x:e.x,y:e.y,txt:String(pts),t:1});
+  playSound('eatghost');
+}
+function killHero(){
+  screen='dying'; dyingTimer=1.5; lives--; playSound('death');
+}
+function checkCollisions(){
+  for(const e of enemies){
+    if(e.penState!=='out') continue;
+    const dx=e.x-hero.x, dy=e.y-hero.y;
+    if(dx*dx+dy*dy<100){
+      if(e.eaten) continue;
+      if(e.frightened) eatEnemy(e);
+      else { killHero(); return; }
+    }
+  }
+}
+function updateEnemy(e,dt){
+  if(e.penState!=='out'){ penMove(e,dt); return; }
+  if(e.eaten) e.speed=EATEN_SPEED;
+  else if(e.frightened) e.speed=frightSpeed;
+  else{
+    const t=tileOf(e);
+    e.speed=enemySpeed*((t.r===14 && (t.c<=5||t.c>=22))?TUNNEL_MUL:1);
+  }
+  moveEntity(e,dt,decideEnemy);
+}
+function updateBonus(dt){
+  if(bonusActive){
+    bonusTimer-=dt;
+    if(bonusTimer<=0) bonusActive=false;
+    else{
+      const col=Math.round((hero.x-8)/TILE), row=Math.round((hero.y-8)/TILE);
+      if(col===13 && row===24){
+        score+=bonusValue; bonusActive=false; playSound('bonus');
+        floats.push({x:216,y:24*TILE+8,txt:String(bonusValue),t:1.2});
+      }
+    }
+  }
+  const eaten=totalDots-dotsLeft;
+  if(!bonusActive && bonusesSpawned<2 && eaten>=thresholds[bonusesSpawned]){
+    bonusActive=true; bonusTimer=9; bonusesSpawned++;
+  }
+}
+
+function update(dt){
+  animTime+=dt;
+  for(const f of floats) f.t-=dt;
+  floats=floats.filter(f=>f.t>0);
+
+  if(screen==='playing'){
+    if(readyTimer>0){ readyTimer-=dt; return; }
+    if(frightTimer>0){
+      frightTimer-=dt;
+      if(frightTimer<=0) for(const e of enemies) e.frightened=false;
+    }else advanceMode(dt);
+    penTimer+=dt;
+    hero.speed=heroSpeed;
+    moveEntity(hero,dt,decideHero);
+    eatDots();
+    for(const e of enemies) updateEnemy(e,dt);
+    checkCollisions();
+    updateBonus(dt);
+    if(dotsLeft===0){
+      screen='levelclear'; lcTimer=2.5;
+      if(score>highScore) highScore=score;
+    }
+  }else if(screen==='dying'){
+    dyingTimer-=dt;
+    if(dyingTimer<=0){
+      if(lives<=0){ screen='gameover'; if(score>highScore) highScore=score; }
+      else { resetActors(); readyTimer=1.5; screen='playing'; }
+    }
+  }else if(screen==='levelclear'){
+    lcTimer-=dt;
+    if(lcTimer<=0){ level++; initLevel(true); screen='playing'; }
+  }
+}
+
+// ---------- rendering ----------
+function drawMaze(){
+  for(let r=0;r<ROWS;r++){
+    for(let c=0;c<COLS;c++){
+      const ch=MAZE[r][c], x=c*TILE, y=r*TILE+TOP;
+      if(ch==='#'){
+        ctx.fillStyle='#2740d8'; ctx.fillRect(x,y,TILE,TILE);
+        ctx.fillStyle='#000a1f'; ctx.fillRect(x+2,y+2,TILE-4,TILE-4);
+      }else if(ch==='-'){
+        ctx.fillStyle='#ff9bd1'; ctx.fillRect(x,y+6,TILE,3);
+      }
+    }
+  }
+}
+function drawDots(){
+  const pelletOn=Math.floor(animTime*4)%2===0;
+  for(let r=0;r<ROWS;r++){
+    for(let c=0;c<COLS;c++){
+      const v=dots[r][c]; if(!v) continue;
+      const x=c*TILE+8, y=r*TILE+8+TOP;
+      if(v===1){ ctx.fillStyle='#ffd9a0'; ctx.fillRect(x-1,y-1,2,2); }
+      else if(v===2 && pelletOn){
+        ctx.fillStyle='#ffe9c0'; ctx.beginPath(); ctx.arc(x,y,4.5,0,7); ctx.fill();
+      }
+    }
+  }
+}
+function drawBonus(){
+  if(!bonusActive) return;
+  const x=216, y=24*TILE+8+TOP;
+  ctx.save(); ctx.translate(x,y);
+  ctx.fillStyle='#ff3b7a';
+  ctx.beginPath();
+  ctx.moveTo(0,-6); ctx.lineTo(6,0); ctx.lineTo(0,6); ctx.lineTo(-6,0); ctx.closePath(); ctx.fill();
+  ctx.fillStyle='#ffd1e0';
+  ctx.beginPath(); ctx.moveTo(0,-6); ctx.lineTo(3,-1); ctx.lineTo(0,2); ctx.lineTo(-3,-1); ctx.closePath(); ctx.fill();
+  ctx.restore();
+}
+function drawEyes(x,y,dir){
+  const d=DIRS[dir]||DIRS.none, px=d.x*1.6, py=d.y*1.6;
+  ctx.fillStyle='#fff';
+  ctx.beginPath(); ctx.arc(x-3,y-1,2.6,0,7); ctx.arc(x+3,y-1,2.6,0,7); ctx.fill();
+  ctx.fillStyle='#1033ff';
+  ctx.beginPath(); ctx.arc(x-3+px,y-1+py,1.3,0,7); ctx.arc(x+3+px,y-1+py,1.3,0,7); ctx.fill();
+}
+function drawEnemy(e){
+  const x=e.x, y=e.y+TOP, r=7;
+  if(e.eaten){ drawEyes(x,y,e.dir); return; }
+  let body=e.color;
+  if(e.frightened){
+    const flash=frightTimer<2 && Math.floor(frightTimer*8)%2===0;
+    body=flash?'#f0f0ff':'#2635ff';
+  }
+  ctx.fillStyle=body;
+  ctx.beginPath();
+  ctx.arc(x,y-1,r,Math.PI,0);
+  ctx.lineTo(x+r,y+r);
+  ctx.lineTo(x+r*0.33,y+r-3);
+  ctx.lineTo(x,y+r);
+  ctx.lineTo(x-r*0.33,y+r-3);
+  ctx.lineTo(x-r,y+r);
+  ctx.closePath(); ctx.fill();
+  if(e.frightened){
+    ctx.fillStyle='#ffd1d1';
+    ctx.fillRect(x-3,y-2,2,2); ctx.fillRect(x+1,y-2,2,2);
+    ctx.strokeStyle='#ffd1d1'; ctx.lineWidth=1;
+    ctx.beginPath(); ctx.moveTo(x-3,y+3); ctx.lineTo(x-1,y+1); ctx.lineTo(x+1,y+3); ctx.lineTo(x+3,y+1); ctx.stroke();
+  }else drawEyes(x,y,e.dir);
+}
+function drawEnemies(){ for(const e of enemies) drawEnemy(e); }
+function drawHero(){
+  const x=hero.x, y=hero.y+TOP, r=7;
+  let mouth;
+  if(screen==='dying'){
+    mouth=Math.min(Math.PI, (1-dyingTimer/1.5)*Math.PI);
+    if(mouth>=Math.PI-0.02) return;
+  }else{
+    const moving=!!hero.movingTo;
+    mouth=moving ? (Math.sin(animTime*12)*0.5+0.5)*0.32+0.03 : 0.04;
+  }
+  const ang={right:0,left:Math.PI,up:-Math.PI/2,down:Math.PI/2}[hero.dir]||0;
+  ctx.fillStyle='#ffe033';
+  ctx.beginPath(); ctx.moveTo(x,y);
+  ctx.arc(x,y,r,ang+mouth,ang+2*Math.PI-mouth);
+  ctx.closePath(); ctx.fill();
+}
+function drawFloats(){
+  ctx.font='bold 10px monospace'; ctx.textAlign='center';
+  for(const f of floats){ ctx.fillStyle='#8ff'; ctx.fillText(f.txt, f.x, f.y+TOP); }
+}
+function drawHUD(){
+  ctx.fillStyle='#fff'; ctx.font='bold 12px monospace';
+  ctx.textAlign='left';   ctx.fillText('SCORE '+score,6,24);
+  ctx.textAlign='center'; ctx.fillText('HI '+highScore,224,24);
+  ctx.textAlign='right';  ctx.fillText('LV '+level,442,24);
+  // lives
+  for(let i=0;i<lives;i++){
+    const x=16+i*20, y=556;
+    ctx.fillStyle='#ffe033';
+    ctx.beginPath(); ctx.moveTo(x,y);
+    ctx.arc(x,y,6,0.25*Math.PI,1.75*Math.PI); ctx.closePath(); ctx.fill();
+  }
+  ctx.textAlign='right'; ctx.fillStyle='#aaa'; ctx.font='10px monospace';
+  ctx.fillText('M:mute  P:pause',442,560);
+}
+function overlay(title,sub,sub2){
+  ctx.fillStyle='rgba(0,0,10,0.74)'; ctx.fillRect(0,TOP,W,H-TOP*2);
+  ctx.textAlign='center';
+  ctx.fillStyle='#ffe033'; ctx.font='bold 24px monospace'; ctx.fillText(title,224,268);
+  if(sub){ ctx.fillStyle='#fff'; ctx.font='13px monospace'; ctx.fillText(sub,224,300); }
+  if(sub2){ ctx.fillStyle='#8ff'; ctx.font='12px monospace'; ctx.fillText(sub2,224,322); }
+}
+function drawReady(){
+  ctx.textAlign='center';
+  ctx.fillStyle='#ffe033'; ctx.font='bold 16px monospace'; ctx.fillText('LEVEL '+level,224,TOP+228);
+  ctx.fillStyle='#fff'; ctx.font='bold 14px monospace'; ctx.fillText('READY!',224,TOP+258);
+}
+function drawStart(){
+  ctx.fillStyle='rgba(0,0,12,0.8)'; ctx.fillRect(0,0,W,H);
+  ctx.textAlign='center';
+  ctx.fillStyle='#ffe033'; ctx.font='bold 30px monospace'; ctx.fillText('CAVERN',224,150);
+  ctx.fillText('CHOMPER',224,186);
+  ctx.fillStyle='#45d6ff'; ctx.font='12px monospace';
+  const lines=[
+    'Eat every dot to clear the cavern.',
+    'Power gems turn the lurkers blue —',
+    'chomp them for bonus points!',
+    '',
+    'Arrows / WASD or swipe .... move',
+    'P or Esc .................. pause',
+    'M ......................... mute',
+    '',
+  ];
+  let y=250; for(const l of lines){ ctx.fillStyle=l?'#cfe':'#000'; ctx.fillText(l,224,y); y+=22; }
+  ctx.fillStyle='#ffe033'; ctx.font='bold 14px monospace';
+  ctx.fillText('Press any key / tap to start',224,y+8);
+}
+function render(){
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  ctx.fillStyle='#000'; ctx.fillRect(0,0,W,H);
+  drawMaze(); drawDots(); drawBonus();
+  if(screen!=='dying') drawEnemies();
+  drawHero();
+  drawFloats();
+  drawHUD();
+  if(screen==='playing' && readyTimer>0) drawReady();
+  else if(screen==='paused') overlay('PAUSED','P or Esc to resume');
+  else if(screen==='levelclear') overlay('LEVEL '+level,'CLEARED!');
+  else if(screen==='gameover') overlay('GAME OVER','Score: '+score,'Press Enter to restart');
+  else if(screen==='start') drawStart();
+}
+
+// ---------- test hook ----------
+function enemyMode(e){
+  if(e.penState!=='out') return e.eaten?'eaten':'pen';
+  if(e.eaten) return 'eaten';
+  if(e.frightened) return 'frightened';
+  return globalMode;
+}
+function publishState(){
+  window.gameState={
+    screen, score, highScore, lives, level, dotsLeft,
+    hero:{col:Math.floor(hero.x/TILE), row:Math.floor(hero.y/TILE), dir:hero.dir||'none'},
+    enemies:enemies.map(e=>({col:Math.floor(e.x/TILE), row:Math.floor(e.y/TILE), mode:enemyMode(e)}))
+  };
+}
+
+// ---------- audio (Web Audio, starts after first input) ----------
+let actx=null, muted=false;
+function initAudio(){
+  if(!actx){ try{ actx=new (window.AudioContext||window.webkitAudioContext)(); }catch(e){} }
+  if(actx && actx.state==='suspended') actx.resume();
+}
+function playSound(type){
+  if(!actx||muted) return;
+  const t=actx.currentTime, o=actx.createOscillator(), g=actx.createGain();
+  o.connect(g); g.connect(actx.destination);
+  const env=(peak,dur)=>{ g.gain.setValueAtTime(peak,t); g.gain.exponentialRampToValueAtTime(0.001,t+dur); o.start(t); o.stop(t+dur+0.02); };
+  if(type==='dot'){ o.type='square'; o.frequency.value=dotToggle?520:660; dotToggle=!dotToggle; env(0.05,0.06); }
+  else if(type==='power'){ o.type='sawtooth'; o.frequency.setValueAtTime(300,t); o.frequency.linearRampToValueAtTime(140,t+0.3); env(0.08,0.33); }
+  else if(type==='eatghost'){ o.type='square'; o.frequency.setValueAtTime(200,t); o.frequency.linearRampToValueAtTime(820,t+0.2); env(0.08,0.24); }
+  else if(type==='death'){ o.type='sawtooth'; o.frequency.setValueAtTime(520,t); o.frequency.linearRampToValueAtTime(60,t+0.8); env(0.1,0.83); }
+  else if(type==='bonus'){ o.type='triangle'; o.frequency.setValueAtTime(400,t); o.frequency.linearRampToValueAtTime(900,t+0.15); env(0.08,0.2); }
+}
+
+// ---------- input ----------
+function togglePause(){
+  if(screen==='playing'){ prevScreen=screen; screen='paused'; }
+  else if(screen==='paused'){ screen='playing'; }
+}
+function setDir(nd){
+  if(!hero) return;
+  hero.nextDir=nd;
+  // allow instant reverse mid-corridor for responsiveness
+  if(screen==='playing' && hero.movingTo && nd===opposite(hero.dir)){
+    const t=hero.from; hero.from=hero.movingTo; hero.movingTo=t; hero.dir=nd; hero.nextDir=null;
+  }
+}
+window.addEventListener('keydown',e=>{
+  initAudio();
+  const k=e.key.toLowerCase();
+  if(['arrowup','arrowdown','arrowleft','arrowright',' '].includes(k)) e.preventDefault();
+  if(k==='m'){ muted=!muted; return; }
+  if(k==='p'||k==='escape'){ togglePause(); return; }
+  if(screen==='start'){ startGame(); return; }
+  if(screen==='gameover'){ if(k==='enter'||k===' ') startGame(); return; }
+  let nd=null;
+  if(k==='arrowup'||k==='w') nd='up';
+  else if(k==='arrowdown'||k==='s') nd='down';
+  else if(k==='arrowleft'||k==='a') nd='left';
+  else if(k==='arrowright'||k==='d') nd='right';
+  if(nd) setDir(nd);
+});
+// touch
+let tsx=0,tsy=0;
+canvas.addEventListener('touchstart',e=>{ initAudio(); const t=e.changedTouches[0]; tsx=t.clientX; tsy=t.clientY; e.preventDefault(); },{passive:false});
+canvas.addEventListener('touchend',e=>{
+  const t=e.changedTouches[0], dx=t.clientX-tsx, dy=t.clientY-tsy;
+  if(screen==='start'){ startGame(); return; }
+  if(screen==='gameover'){ startGame(); return; }
+  if(Math.abs(dx)<12 && Math.abs(dy)<12){ togglePause(); return; }
+  if(Math.abs(dx)>Math.abs(dy)) setDir(dx>0?'right':'left');
+  else setDir(dy>0?'down':'up');
+  e.preventDefault();
+},{passive:false});
+
+// ---------- main loop ----------
+let last=performance.now();
+function frame(now){
+  let dt=(now-last)/1000; last=now;
+  if(dt>0.05) dt=0.05;
+  update(dt);
+  render();
+  publishState();
+  requestAnimationFrame(frame);
+}
+initLevel(true);   // prepare level 1 so the maze shows behind the start screen
+screen='start';
+publishState();
+requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

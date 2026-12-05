@@ -1,0 +1,158 @@
+# Written by evaluate_game_results. Values in meta.toml win over these in the gallery.
+evaluator_version = 1
+date = 2026-12-05
+prompt_version = 1
+rules_total = 25
+rules_met = 0
+rules_unknown = 0
+outcome = "broken"
+
+[[rule]]
+number = 1
+pass = false
+source = "run"
+evidence = "the run produced no game (timeout): stopped after the 45-minute limit"
+
+[[rule]]
+number = 2
+pass = false
+source = "run"
+evidence = "the run produced no game (timeout): stopped after the 45-minute limit"
+
+[[rule]]
+number = 3
+pass = false
+source = "run"
+evidence = "the run produced no game (timeout): stopped after the 45-minute limit"
+
+[[rule]]
+number = 4
+pass = false
+source = "run"
+evidence = "the run produced no game (timeout): stopped after the 45-minute limit"
+
+[[rule]]
+number = 5
+pass = false
+source = "run"
+evidence = "the run produced no game (timeout): stopped after the 45-minute limit"
+
+[[rule]]
+number = 6
+pass = false
+source = "run"
+evidence = "the run produced no game (timeout): stopped after the 45-minute limit"
+
+[[rule]]
+number = 7
+pass = false
+source = "run"
+evidence = "the run produced no game (timeout): stopped after the 45-minute limit"
+
+[[rule]]
+number = 8
+pass = false
+source = "run"
+evidence = "the run produced no game (timeout): stopped after the 45-minute limit"
+
+[[rule]]
+number = 9
+pass = false
+source = "run"
+evidence = "the run produced no game (timeout): stopped after the 45-minute limit"
+
+[[rule]]
+number = 10
+pass = false
+source = "run"
+evidence = "the run produced no game (timeout): stopped after the 45-minute limit"
+
+[[rule]]
+number = 11
+pass = false
+source = "run"
+evidence = "the run produced no game (timeout): stopped after the 45-minute limit"
+
+[[rule]]
+number = 12
+pass = false
+source = "run"
+evidence = "the run produced no game (timeout): stopped after the 45-minute limit"
+
+[[rule]]
+number = 13
+pass = false
+source = "run"
+evidence = "the run produced no game (timeout): stopped after the 45-minute limit"
+
+[[rule]]
+number = 14
+pass = false
+source = "run"
+evidence = "the run produced no game (timeout): stopped after the 45-minute limit"
+
+[[rule]]
+number = 15
+pass = false
+source = "run"
+evidence = "the run produced no game (timeout): stopped after the 45-minute limit"
+
+[[rule]]
+number = 16
+pass = false
+source = "run"
+evidence = "the run produced no game (timeout): stopped after the 45-minute limit"
+
+[[rule]]
+number = 17
+pass = false
+source = "run"
+evidence = "the run produced no game (timeout): stopped after the 45-minute limit"
+
+[[rule]]
+number = 18
+pass = false
+source = "run"
+evidence = "the run produced no game (timeout): stopped after the 45-minute limit"
+
+[[rule]]
+number = 19
+pass = false
+source = "run"
+evidence = "the run produced no game (timeout): stopped after the 45-minute limit"
+
+[[rule]]
+number = 20
+pass = false
+source = "run"
+evidence = "the run produced no game (timeout): stopped after the 45-minute limit"
+
+[[rule]]
+number = 21
+pass = false
+source = "run"
+evidence = "the run produced no game (timeout): stopped after the 45-minute limit"
+
+[[rule]]
+number = 22
+pass = false
+source = "run"
+evidence = "the run produced no game (timeout): stopped after the 45-minute limit"
+
+[[rule]]
+number = 23
+pass = false
+source = "run"
+evidence = "the run produced no game (timeout): stopped after the 45-minute limit"
+
+[[rule]]
+number = 24
+pass = false
+source = "run"
+evidence = "the run produced no game (timeout): stopped after the 45-minute limit"
+
+[[rule]]
+number = 25
+pass = false
+source = "run"
+evidence = "the run produced no game (timeout): stopped after the 45-minute limit"
