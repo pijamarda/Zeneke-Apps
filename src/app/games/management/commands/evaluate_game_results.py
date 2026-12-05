@@ -3,13 +3,16 @@
     python manage.py evaluate_game_results arkanoid
     python manage.py evaluate_game_results pacman --only anthropic/claude-opus-5-5 --force
     python manage.py evaluate_game_results arkanoid --no-judge
+    python manage.py evaluate_game_results arkanoid --screenshots-only
 
-Writes <result>/evaluation.toml; never touches meta.toml. Runs on the owner's
+Writes <result>/evaluation.toml, and <result>/screenshot.png (the start screen)
+whenever the browser runs; never touches meta.toml or a hand-made cover.png. Runs on the owner's
 machine, with claude installed and signed in for the judge, and the optional
 `eval` dependency group (Playwright) for the browser checks.
 See games/library/README.md.
 """
 import os
+import shutil
 import tempfile
 from pathlib import Path
 
@@ -19,6 +22,17 @@ from django.core.management.base import BaseCommand, CommandError
 from games import browser_checks, evaluation, judge, library, runner
 
 from .run_game_models import LOGS_DIR
+
+
+SCREENSHOT_FILE = 'screenshot.png'  # written here; a hand-made cover.png is never touched
+
+
+def save_screenshot(source, result_dir):
+    """Copy a start-screen picture to <result>/screenshot.png, replacing any earlier one."""
+    dest = Path(result_dir) / SCREENSHOT_FILE
+    if dest.is_symlink():
+        dest.unlink()  # never write through a link to somewhere else
+    shutil.copyfile(source, dest)
 
 
 class Command(BaseCommand):
@@ -32,6 +46,8 @@ class Command(BaseCommand):
                             help='evaluate again results that already have an evaluation')
         parser.add_argument('--no-judge', action='store_true',
                             help='run only the automatic checks; rules they do not settle stay unknown')
+        parser.add_argument('--screenshots-only', action='store_true',
+                            help='only save each result\'s start-screen screenshot: no judge, no evaluation.toml')
         parser.add_argument('--judge-model', default=judge.JUDGE_MODEL,
                             help=f'model for the AI judge (default: {judge.JUDGE_MODEL})')
         parser.add_argument('--judge-timeout', type=float, default=judge.JUDGE_TIMEOUT_MINUTES,
@@ -40,18 +56,11 @@ class Command(BaseCommand):
                             help='claude executable (default: claude, or $GAMES_CLAUDE_BIN)')
         parser.add_argument('--logs-dir', default=str(LOGS_DIR), help='where judge logs go')
 
-    def handle(self, *args, game, only, force, no_judge, judge_model, judge_timeout, claude_bin,
+    def handle(self, *args, game, only, force, no_judge, screenshots_only, judge_model, judge_timeout, claude_bin,
                logs_dir, **options):
         game_obj = library.get_game(game) if library.is_slug(game) else None
         if game_obj is None:
             raise CommandError(f'no game "{game}" with a game.toml and prompt.md')
-        if not game_obj.rules_total:
-            raise CommandError(f'{game_obj.path / "game.toml"} needs rules_total')
-        try:
-            rule_map = evaluation.load_rule_map(game_obj.path, game_obj.rules_total)
-        except evaluation.EvaluationConfigError as exc:
-            raise CommandError(str(exc)) from exc
-
         results = game_obj.results
         if only:
             labels = {f'{r.vendor}/{r.slug}': r for r in results}
@@ -61,6 +70,15 @@ class Command(BaseCommand):
             results = [labels[label] for label in only]
         if not results:
             raise CommandError('no results to evaluate')
+        if screenshots_only:
+            return self.screenshots(results, force=force)
+
+        if not game_obj.rules_total:
+            raise CommandError(f'{game_obj.path / "game.toml"} needs rules_total')
+        try:
+            rule_map = evaluation.load_rule_map(game_obj.path, game_obj.rules_total)
+        except evaluation.EvaluationConfigError as exc:
+            raise CommandError(str(exc)) from exc
 
         repo_root = Path(settings.BASE_DIR).resolve().parent.parent
         judge_version = None if no_judge else runner.claude_version(claude_bin)
@@ -96,6 +114,31 @@ class Command(BaseCommand):
         if failures:
             raise CommandError(f'{failures} result(s) could not be evaluated; see the messages above')
 
+    def screenshots(self, results, *, force):
+        """Save screenshot.png for each result with a game, without evaluating it."""
+        failures = 0
+        for result in results:
+            label = f'{result.vendor}/{result.slug}'
+            if not result.has_game:
+                self.stdout.write(f'  skipped  {label:40} no game file (failed run)')
+                continue
+            if not force and (result.path / SCREENSHOT_FILE).exists():
+                self.stdout.write(f'  skipped  {label:40} already has a screenshot')
+                continue
+            with tempfile.TemporaryDirectory(prefix='game-shot-') as shots_dir:
+                shot, problem = browser_checks.capture_cover(
+                    result.game_file.read_bytes(), Path(shots_dir) / SCREENSHOT_FILE)
+                if problem == browser_checks.INSTALL_HINT:
+                    raise CommandError(f'the browser is not available; {browser_checks.INSTALL_HINT}')
+                if shot is None:
+                    failures += 1
+                    self.stdout.write(self.style.ERROR(f'  failed   {label:40} {problem}'))
+                    continue
+                save_screenshot(shot, result.path)
+            self.stdout.write(f'  done     {label:40} {SCREENSHOT_FILE}')
+        if failures:
+            raise CommandError(f'{failures} screenshot(s) could not be taken; see the messages above')
+
     def evaluate(self, game, result, rule_map, *, no_judge, judge_model, judge_timeout, judge_version,
                  claude_bin, logs_dir, repo_root, hints):
         """(Evaluation, None) or (None, error message)."""
@@ -110,6 +153,8 @@ class Command(BaseCommand):
             report = browser_checks.run_browser_checks(html, shots_dir)
             if report.hint:
                 hints.add(report.hint)
+            if report.cover_shot:
+                save_screenshot(report.cover_shot, result.path)
             checks += report.checks
             by_id = {c.id: c for c in checks}
             judged, judge_fields = None, {}

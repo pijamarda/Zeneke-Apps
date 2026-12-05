@@ -10,6 +10,9 @@ Content for the public gallery at `/games/`. Every folder here is read on each r
     <model>/         e.g. claude-opus-5-5, gpt-5
       index.html     the model's answer, untouched
       meta.toml      optional notes
+      evaluation.toml   written by evaluate_game_results
+      screenshot.png    the start screen, written by evaluate_game_results
+      cover.png         optional picture you made yourself; shown instead of screenshot.png
 ```
 
 Folder names may only use lowercase letters, digits, dots and hyphens, and must not start with a dot. Anything else is ignored. By convention a model folder is the model's full id, with hyphens and no dots: `claude-haiku-5-5`, not `haiku-5.5`.
@@ -135,6 +138,21 @@ What it does for each result:
 The verdict goes to `<game>/<vendor>/<slug>/evaluation.toml`. It holds the rules met, the automatic outcome (broken when the game doesn't load or draw), one `[[rule]]` per rule with `pass`, `source` and `evidence`, and the judge's model, cost and log. `meta.toml` is never touched. In the gallery, your own `outcome` and `rules_met` in `meta.toml` always win. Values that only come from the evaluation are marked "(auto)". The result page lists the failed rules with their evidence.
 
 Judge logs go to `src/app/games/run-logs/<game>/judge-<vendor>-<slug>-<time>.jsonl`.
+
+### Screenshots for the cards
+
+The result cards on the game and vendor pages show a picture of each game. Whenever the browser test runs, the command saves the start screen, two seconds after load and cropped to the game's canvas, as `<game>/<vendor>/<slug>/screenshot.png`, replacing the old one. Commit it with the evaluation.
+
+To add pictures without evaluating anything (no judge, no cost), from `src/app`:
+
+```
+uv run --project .. --group eval python manage.py evaluate_game_results arkanoid --screenshots-only
+uv run --project .. --group eval python manage.py evaluate_game_results pacman --screenshots-only --only anthropic/claude-opus-5-5 --force
+```
+
+It skips results that already have a `screenshot.png` (`--force` takes them again) and recorded failures, which have no game. It needs Playwright, and stops with the install commands if it is missing.
+
+If a start screen looks dull, save your own PNG as `cover.png` in the result folder. The gallery shows `cover.png` instead of `screenshot.png`, and the commands never change it. A result with neither picture gets a placeholder.
 
 ## Change a prompt
 

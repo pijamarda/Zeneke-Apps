@@ -106,6 +106,40 @@ setInterval(() => {
 </script></body></html>'''
 
 
+# No canvas: the game is drawn with DOM elements.
+DOM_GAME = '''<!doctype html><html><body style="margin:0;background:#024">
+<h1 style="color:#fff">Block Party</h1><div style="width:50px;height:50px;background:#f80"></div>
+</body></html>'''
+
+
+def png_size(path):
+    data = Path(path).read_bytes()
+    assert data[:8] == b'\x89PNG\r\n\x1a\n', 'not a PNG'
+    return int.from_bytes(data[16:20], 'big'), int.from_bytes(data[20:24], 'big')
+
+
+@unittest.skipUnless(BROWSER, 'Playwright or its Chromium is not installed')
+class CoverShotTests(SimpleTestCase):
+    def setUp(self):
+        self.dir = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.dir, ignore_errors=True)
+
+    def test_smoke_test_crops_the_start_screen_to_the_canvas(self):
+        report = browser_checks.run_browser_checks(WORKING_GAME, self.dir, play_budget_seconds=1)
+        self.assertEqual(report.cover_shot, self.dir / browser_checks.COVER_FILE)
+        self.assertEqual(png_size(report.cover_shot), (448, 576))
+        self.assertNotIn(report.cover_shot, report.screenshots)  # the judge gets the same shots as before
+
+    def test_game_without_a_canvas_gets_the_viewport(self):
+        path, problem = browser_checks.capture_cover(DOM_GAME, self.dir / 'shot.png')
+        self.assertEqual(problem, '')
+        self.assertEqual(png_size(path), (browser_checks.VIEWPORT['width'], browser_checks.VIEWPORT['height']))
+
+    def test_capture_cover_alone_matches_the_canvas(self):
+        path, problem = browser_checks.capture_cover(WORKING_GAME.encode(), self.dir / 'shot.png')
+        self.assertEqual((problem, png_size(path)), ('', (448, 576)))
+
+
 @unittest.skipUnless(BROWSER, 'Playwright or its Chromium is not installed')
 class BrowserCheckTests(SimpleTestCase):
     def setUp(self):
@@ -121,7 +155,7 @@ class BrowserCheckTests(SimpleTestCase):
         self.assertEqual(checks['smoke.draws'].status, PASS)
         self.assertEqual(checks['smoke.reacts'].status, PASS)
         self.assertEqual(sorted(p.name for p in self.dir.iterdir()),
-                         ['01-start.png', '02-started.png', '03-moved.png', '04-paused.png'])
+                         ['01-start.png', '02-started.png', '03-moved.png', '04-paused.png', 'cover-shot.png'])
         # No hook: the shape check fails, every other play-test is skipped.
         self.assertEqual(checks['play.hook_shape'].status, FAIL)
         for check_id in browser_checks.PLAY_CHECKS[1:]:
@@ -190,3 +224,20 @@ class HookShapeTests(SimpleTestCase):
         self.assertTrue(report.checks)
         self.assertTrue(all(c.status == SKIP for c in report.checks))
         self.assertIn('playwright install chromium', report.hint)
+
+    def test_missing_playwright_capture_cover_gives_the_install_hint(self):
+        import builtins
+        real_import = builtins.__import__
+
+        def fake_import(name, *args, **kwargs):
+            if name.startswith('playwright'):
+                raise ImportError(name)
+            return real_import(name, *args, **kwargs)
+
+        builtins.__import__ = fake_import
+        try:
+            path, problem = browser_checks.capture_cover('<html></html>', Path(tempfile.gettempdir()) / 'x.png')
+        finally:
+            builtins.__import__ = real_import
+        self.assertIsNone(path)
+        self.assertEqual(problem, browser_checks.INSTALL_HINT)

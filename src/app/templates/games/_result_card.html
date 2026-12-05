@@ -1,6 +1,13 @@
 <div class="col-12 col-sm-6 col-lg-4">
     <a href="{% url 'games:result' game.slug result.vendor result.slug %}" class="text-decoration-none">
         <div class="card h-100 border-secondary-subtle app-card">
+            <div class="game-picture rounded-top">
+                {% if result.picture_file %}
+                    <img src="{% url 'games:picture' game.slug result.vendor result.slug %}?v={{ result.picture_version }}" alt="{{ result.name }}" loading="lazy">
+                {% else %}
+                    <i class="bi bi-controller" aria-hidden="true"></i><span class="visually-hidden">Sin captura</span>
+                {% endif %}
+            </div>
             <div class="card-body">
                 <h5 class="card-title mb-2">{{ result.name }}</h5>
                 <div class="d-flex flex-wrap gap-1">

@@ -4,6 +4,8 @@ Layout:
     <game>/game.toml, <game>/prompt.md
     <game>/<vendor>/<model>/index.html, optional <game>/<vendor>/<model>/meta.toml
     and evaluation.toml (written by evaluate_game_results)
+    optional pictures: cover.png (made by hand) wins over screenshot.png (written
+    by evaluate_game_results)
 
 A model folder without index.html is listed only when its meta.toml records a
 failed run (a `failure` field): the model ran but produced no game.
@@ -39,6 +41,8 @@ OUTCOME_LABELS = {
 }
 UNKNOWN_OUTCOME = 'unknown'
 UNKNOWN_OUTCOME_LABEL = 'Desconocido'
+
+PICTURE_FILES = ('cover.png', 'screenshot.png')  # first one present wins
 
 FAILURE_LABELS = {
     'output_limit': 'Agotó su límite de tokens de salida sin terminar el juego.',
@@ -80,6 +84,15 @@ class Result:
     rules_met_is_auto: bool = False
     failed_rules: list = field(default_factory=list)  # [FailedRule]
     judge_cost_usd: float | None = None
+    picture_file: Path | None = None  # cover.png or screenshot.png
+
+    @property
+    def picture_version(self):
+        """Changes when the picture does, so caches don't keep an old one."""
+        try:
+            return int(self.picture_file.stat().st_mtime) if self.picture_file else None
+        except OSError:
+            return None
 
     @property
     def has_game(self):
@@ -297,12 +310,21 @@ def _load_result(root, game, vendor_dir, model_dir):
             result.outcome, result.outcome_is_auto = auto_outcome, True
         if result.rules_met is None and auto_rules_met is not None:
             result.rules_met, result.rules_met_is_auto = auto_rules_met, True
+    result.picture_file = _picture(root, model_dir)
     result.old_prompt = (
         result.prompt_version is not None
         and game.prompt_version is not None
         and result.prompt_version != game.prompt_version
     )
     return result
+
+
+def _picture(root, model_dir):
+    for name in PICTURE_FILES:
+        path = model_dir / name
+        if path.is_file() and _inside(root, path):
+            return path
+    return None
 
 
 def _load_game(root, game_dir):

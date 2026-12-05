@@ -16,6 +16,8 @@ from .views import GAME_CSP
 
 GAME_URL = 'https://game.invalid/index.html'
 VIEWPORT = {'width': 900, 'height': 1000}
+COVER_FILE = 'cover-shot.png'  # in screenshots_dir: the start screen, cropped to the canvas
+START_DELAY_MS = 2000
 SMOKE_CHECKS = ('smoke.loads', 'smoke.draws', 'smoke.reacts')
 PLAY_CHECKS = ('play.hook_shape', 'play.start_to_playing', 'play.pause', 'play.moves',
                'play.eats_dots', 'play.enemies_leave_pen')
@@ -34,6 +36,17 @@ READ_STATE_JS = '''() => {
     const s = window.gameState;
     if (s === undefined || s === null || typeof s !== 'object') return null;
     try { return JSON.parse(JSON.stringify(s)); } catch (e) { return {__error: String(e)}; }
+}'''
+
+# Index of the largest canvas with a visible box on the page, or -1 if there is none.
+LARGEST_CANVAS_JS = '''() => {
+    let best = -1, bestArea = 0;
+    document.querySelectorAll('canvas').forEach((c, i) => {
+        const r = c.getBoundingClientRect();
+        const area = r.width * r.height;
+        if (area > bestArea) { best = i; bestArea = area; }
+    });
+    return best;
 }'''
 
 # Runs on a blank page, never in the game's page: counts distinct colours in a PNG.
@@ -59,6 +72,7 @@ COUNT_COLOURS_JS = '''async (b64) => {
 class BrowserReport:
     checks: list = field(default_factory=list)       # CheckResult
     screenshots: list = field(default_factory=list)  # Path
+    cover_shot: Path | None = None  # the start screen cropped to the game's canvas
     hint: str = ''
     has_hook: bool = False
 
@@ -165,8 +179,9 @@ def _smoke(browser, html, screenshots_dir, report):
             shots[name] = game.page.screenshot(path=str(path))
             report.screenshots.append(path)
 
-        game.wait(2000)
+        game.wait(START_DELAY_MS)
         shot('01-start')
+        report.cover_shot = _cover(game.page, screenshots_dir / COVER_FILE)
         game.start()
         game.wait(1000)
         shot('02-started')
@@ -193,6 +208,53 @@ def _smoke(browser, html, screenshots_dir, report):
         return [loads, draws, reacts]
     finally:
         game.close()
+
+
+def _cover(page, path):
+    """Save the current frame cropped to the largest canvas (the viewport without one).
+
+    Returns the path, or None if the picture could not be taken.
+    """
+    from playwright.sync_api import Error as PlaywrightError
+    try:
+        index = page.evaluate(LARGEST_CANVAS_JS)
+        if isinstance(index, int) and index >= 0:
+            page.locator('canvas').nth(index).screenshot(path=str(path))
+        else:
+            page.screenshot(path=str(path))
+    except PlaywrightError:
+        return None
+    return path
+
+
+def capture_cover(html, path):
+    """Load the game under the gallery sandbox and save only its start-screen picture.
+
+    Returns (path or None, problem). problem is INSTALL_HINT when the browser is missing.
+    """
+    try:
+        from playwright.sync_api import Error as PlaywrightError, sync_playwright
+    except ImportError:
+        return None, INSTALL_HINT
+    html = html.decode('utf-8', 'replace') if isinstance(html, bytes) else html
+    try:
+        with sync_playwright() as pw:
+            try:
+                browser = pw.chromium.launch()
+            except PlaywrightError:
+                return None, INSTALL_HINT
+            try:
+                game = _GamePage(browser, html)
+                try:
+                    game.wait(START_DELAY_MS)
+                    shot = _cover(game.page, Path(path))
+                finally:
+                    game.close()
+            finally:
+                browser.close()
+    except PlaywrightError as exc:
+        return None, f'browser error: {str(exc).splitlines()[0]}'
+    return (shot, '') if shot else (None, 'the picture could not be taken')
 
 
 def hook_problems(state):

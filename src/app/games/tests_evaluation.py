@@ -282,13 +282,28 @@ class RunJudgeTests(JudgeFixture):
         self.assertIn('used tool Write', self.run_judge().error)
 
 
+PNG_BYTES = b'\x89PNG\r\n\x1a\n' + b'fake picture'
+
+
+def fake_report_with_cover(html, screenshots_dir, **kwargs):
+    report = fake_browser_report()
+    report.cover_shot = Path(screenshots_dir) / browser_checks.COVER_FILE
+    report.cover_shot.write_bytes(PNG_BYTES)
+    return report
+
+
+def fake_capture(html, path):
+    Path(path).write_bytes(PNG_BYTES)
+    return Path(path), ''
+
+
 def fake_browser_report(*args, **kwargs):
     return browser_checks.BrowserReport(checks=[
         CheckResult('smoke.loads', PASS, 'no errors'), CheckResult('smoke.draws', PASS, '3+ colours'),
         CheckResult('smoke.reacts', PASS, 'changed')])
 
 
-class EvaluateCommandTests(JudgeFixture):
+class EvaluateCommandFixture(JudgeFixture):
     def setUp(self):
         super().setUp()
         self.ok = self.add_result('tetris', 'anthropic', 'model-a',
@@ -316,6 +331,8 @@ class EvaluateCommandTests(JudgeFixture):
     def evaluation(self, folder):
         return tomllib.loads((folder / 'evaluation.toml').read_text())
 
+
+class EvaluateCommandTests(EvaluateCommandFixture):
     def test_evaluates_results_and_never_touches_meta(self):
         meta_before = (self.ok / 'meta.toml').read_text()
         self.set_judge(self.judge_step(verdict_json(10, failing=(7,))))
@@ -377,3 +394,79 @@ class EvaluateCommandTests(JudgeFixture):
                 call_command('evaluate_game_results', game, stdout=io.StringIO())
         (self.root / 'tetris' / 'checks.toml').write_text('[rules]\n"static.nope" = 2\n')
         self.assertIn('unknown check', self.call(expect_error=True)[1])
+
+
+class ScreenshotTests(EvaluateCommandFixture):
+    """screenshot.png from a full evaluation, and from --screenshots-only."""
+
+    def use_browser(self, side_effect):
+        patcher = mock.patch.object(browser_checks, 'run_browser_checks', side_effect=side_effect)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def use_capture(self, side_effect):
+        patcher = mock.patch.object(browser_checks, 'capture_cover', side_effect=side_effect)
+        capture = patcher.start()
+        self.addCleanup(patcher.stop)
+        return capture
+
+    def test_evaluation_saves_the_screenshot_even_when_the_judge_fails(self):
+        self.use_browser(fake_report_with_cover)
+        self.set_judge(self.judge_step('No JSON here.'))
+        self.call('--only', 'anthropic/model-a', expect_error=True)
+        self.assertEqual((self.ok / 'screenshot.png').read_bytes(), PNG_BYTES)
+        self.assertFalse((self.ok / 'evaluation.toml').exists())
+
+    def test_evaluation_never_touches_a_hand_made_cover(self):
+        self.use_browser(fake_report_with_cover)
+        (self.ok / 'cover.png').write_bytes(b'mine')
+        (self.ok / 'screenshot.png').write_bytes(b'old')
+        self.set_judge(self.judge_step(verdict_json(10)))
+        self.call('--only', 'anthropic/model-a', '--force')
+        self.assertEqual((self.ok / 'cover.png').read_bytes(), b'mine')
+        self.assertEqual((self.ok / 'screenshot.png').read_bytes(), PNG_BYTES)
+
+    def test_skipped_browser_keeps_the_old_screenshot(self):
+        (self.ok / 'screenshot.png').write_bytes(b'old')  # fake_browser_report takes no picture
+        self.set_judge(self.judge_step(verdict_json(10)))
+        self.call('--only', 'anthropic/model-a')
+        self.assertEqual((self.ok / 'screenshot.png').read_bytes(), b'old')
+
+    def test_screenshot_never_writes_through_a_symlink(self):
+        self.use_browser(fake_report_with_cover)
+        outside = self.tmp / 'outside.png'
+        outside.write_bytes(b'outside')
+        (self.ok / 'screenshot.png').symlink_to(outside)
+        self.call('--only', 'anthropic/model-a', '--no-judge')
+        self.assertEqual(outside.read_bytes(), b'outside')
+        self.assertFalse((self.ok / 'screenshot.png').is_symlink())
+
+    def test_screenshots_only_backfills_without_evaluating(self):
+        capture = self.use_capture(fake_capture)
+        old = self.add_result('tetris', 'anthropic', 'old', meta='name = "Old"\nprompt_version = 0\n')
+        (self.ok / 'evaluation.toml').write_text('rules_met = 3\n')
+        out, _ = self.call('--screenshots-only')
+        self.assertEqual((self.ok / 'screenshot.png').read_bytes(), PNG_BYTES)
+        self.assertEqual((old / 'screenshot.png').read_bytes(), PNG_BYTES)  # older prompts too
+        self.assertEqual((self.ok / 'evaluation.toml').read_text(), 'rules_met = 3\n')
+        self.assertFalse((old / 'evaluation.toml').exists())
+        self.assertFalse((self.broken / 'screenshot.png').exists())
+        self.assertIn('no game file (failed run)', out)
+        self.assertEqual(capture.call_count, 2)
+        self.assertEqual(self.records(), [])  # no judge
+
+    def test_screenshots_only_skips_existing_unless_forced(self):
+        capture = self.use_capture(fake_capture)
+        (self.ok / 'screenshot.png').write_bytes(b'old')
+        out, _ = self.call('--screenshots-only', '--only', 'anthropic/model-a')
+        self.assertIn('already has a screenshot', out)
+        self.assertEqual((self.ok / 'screenshot.png').read_bytes(), b'old')
+        self.call('--screenshots-only', '--only', 'anthropic/model-a', '--force')
+        self.assertEqual((self.ok / 'screenshot.png').read_bytes(), PNG_BYTES)
+        self.assertEqual(capture.call_count, 1)
+
+    def test_screenshots_only_without_a_browser(self):
+        self.use_capture(lambda html, path: (None, browser_checks.INSTALL_HINT))
+        _, err = self.call('--screenshots-only', expect_error=True)
+        self.assertIn('playwright install chromium', err)
+        self.assertFalse((self.ok / 'screenshot.png').exists())
