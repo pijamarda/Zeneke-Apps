@@ -1,4 +1,4 @@
-from django.http import Http404, HttpResponse
+from django.http import FileResponse, Http404, HttpResponse
 from django.shortcuts import render
 from django.urls import reverse
 from django.views.decorators.clickjacking import xframe_options_sameorigin
@@ -93,4 +93,17 @@ def play(request, game, vendor, model):
     response = HttpResponse(content, content_type='text/html; charset=utf-8')
     response['Content-Security-Policy'] = GAME_CSP
     response['Cache-Control'] = 'public, max-age=300'
+    return response
+
+
+def picture(request, game, vendor, model):
+    _, result = _result_or_404(game, vendor, model)
+    if result.picture_file is None:
+        raise Http404('No picture for this result')
+    try:
+        handle = result.picture_file.open('rb')
+    except OSError:
+        raise Http404('Picture unreadable')
+    response = FileResponse(handle, content_type='image/png')
+    response['Cache-Control'] = 'public, max-age=3600'
     return response

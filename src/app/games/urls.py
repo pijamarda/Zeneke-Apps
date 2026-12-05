@@ -24,4 +24,5 @@ urlpatterns = [
     path('<gslug:game>/<gslug:vendor>/', views.vendor, name='vendor'),
     path('<gslug:game>/<gslug:vendor>/<gslug:model>/', views.result, name='result'),
     path('<gslug:game>/<gslug:vendor>/<gslug:model>/play/', views.play, name='play'),
+    path('<gslug:game>/<gslug:vendor>/<gslug:model>/picture/', views.picture, name='picture'),
 ]

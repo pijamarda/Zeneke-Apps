@@ -471,3 +471,63 @@ class ShippedLibraryTests(SimpleTestCase):
         response = self.client.get('/games/pacman/')
         self.assertContains(response, 'v1')
         self.assertContains(response, '25. Expose the live game state as window.gameState')
+
+
+PNG = b'\x89PNG\r\n\x1a\n' + b'picture'
+
+
+class PictureTests(LibraryFixture):
+    """cover.png / screenshot.png: which one is used, how it is served, and the cards."""
+
+    def folder(self, model='opus-5.5'):
+        return self.root / 'arkanoid' / 'anthropic' / model
+
+    def picture_of(self, model='opus-5.5'):
+        return library.get_game('arkanoid').result('anthropic', model).picture_file
+
+    def picture_url(self, model='opus-5.5'):
+        return reverse('games:picture', args=['arkanoid', 'anthropic', model])
+
+    def test_cover_wins_over_screenshot(self):
+        (self.folder() / 'screenshot.png').write_bytes(PNG)
+        self.assertEqual(self.picture_of().name, 'screenshot.png')
+        (self.folder() / 'cover.png').write_bytes(PNG)
+        self.assertEqual(self.picture_of().name, 'cover.png')
+
+    def test_no_picture(self):
+        self.assertIsNone(self.picture_of())
+
+    def test_symlinked_picture_outside_library_is_ignored(self):
+        outside = self.tmp / 'outside.png'
+        outside.write_bytes(b'secret')
+        os.symlink(outside, self.folder() / 'cover.png')
+        self.assertIsNone(self.picture_of())
+        (self.folder() / 'screenshot.png').write_bytes(PNG)
+        self.assertEqual(self.picture_of().name, 'screenshot.png')
+        self.assertEqual(b''.join(self.client.get(self.picture_url()).streaming_content), PNG)
+
+    def test_picture_is_public_png_with_cache(self):
+        (self.folder() / 'screenshot.png').write_bytes(PNG)
+        response = self.client.get(self.picture_url())
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response['Content-Type'], 'image/png')
+        self.assertIn('max-age', response['Cache-Control'])
+        self.assertEqual(b''.join(response.streaming_content), PNG)
+
+    def test_picture_404s(self):
+        self.assertEqual(self.client.get(self.picture_url()).status_code, 404)
+        self.assertEqual(self.client.get(self.picture_url('nope')).status_code, 404)
+
+    def test_cards_show_the_picture_or_a_placeholder(self):
+        (self.folder() / 'screenshot.png').write_bytes(PNG)
+        self.add_result('arkanoid', 'anthropic', 'broken-one', html=None,
+                        meta='name = "Broken"\nfailure = "no_html"\n')
+        pages = [(reverse('games:game', args=['arkanoid']), 3),  # Sonnet 5.5, Broken, gpt-x
+                 (reverse('games:vendor', args=['arkanoid', 'anthropic']), 2)]
+        for url, placeholders in pages:
+            with self.subTest(url=url):
+                content = self.client.get(url).content.decode()
+                self.assertRegex(content, re.escape(self.picture_url()) + r'\?v=\d+" alt="Opus 5.5" loading="lazy"')
+                self.assertNotIn(self.picture_url('broken-one'), content)
+                self.assertNotIn(self.picture_url('sonnet-5.5'), content)
+                self.assertEqual(content.count('Sin captura'), placeholders)
