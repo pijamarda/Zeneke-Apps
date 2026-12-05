@@ -311,6 +311,21 @@ class GalleryPageTests(LibraryFixture):
         self.assertContains(response, 'Build it.\n1. Rule one.\n')
         self.assertContains(response, 'v2')
 
+    def test_game_page_prompt_starts_collapsed_above_results(self):
+        response = self.client.get(reverse('games:game', args=['arkanoid']))
+        content = response.content.decode()
+        details = content.index('<details class="game-prompt-box">')
+        prompt = content.index('id="prompt-text"')
+        closing = content.index('</details>')
+        self.assertLess(details, prompt)
+        self.assertLess(prompt, closing)
+        self.assertNotIn('<details class="game-prompt-box" open', content)
+        summary_end = content.index('</summary>')
+        self.assertLess(summary_end, prompt)
+        copy_button = content.index('id="copy-prompt"')
+        self.assertGreater(copy_button, closing)
+        self.assertLess(copy_button, content.index('Resultados'))
+
     def test_game_page_groups_results_by_vendor(self):
         response = self.client.get(reverse('games:game', args=['arkanoid']))
         content = response.content.decode()

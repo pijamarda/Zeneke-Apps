@@ -6,15 +6,19 @@
 {% include "games/_crumbs.html" with current=game.name %}
 <h1 class="display-6 fw-bold mb-4">{{ game.name }}</h1>
 
-<section class="mb-5">
-    <div class="d-flex align-items-center gap-2 mb-2">
-        <h2 class="h5 m-0">Prompt</h2>
-        {% if game.prompt_version %}<span class="badge text-bg-secondary">v{{ game.prompt_version }}</span>{% endif %}
-        <button type="button" class="btn btn-outline-light btn-sm ms-auto" id="copy-prompt">
-            <i class="bi bi-clipboard me-1"></i><span>Copiar prompt</span>
-        </button>
-    </div>
-    <pre class="game-prompt border border-secondary-subtle rounded p-3" id="prompt-text">{{ game.prompt }}</pre>
+<section class="mb-4 game-prompt-section">
+    <details class="game-prompt-box">
+        <summary class="d-flex align-items-center gap-2">
+            <i class="bi bi-chevron-right game-prompt-chevron"></i>
+            <h2 class="h5 m-0">Prompt</h2>
+            {% if game.prompt_version %}<span class="badge text-bg-secondary">v{{ game.prompt_version }}</span>{% endif %}
+            <span class="text-secondary small game-prompt-hint d-none d-sm-inline"><span class="when-closed">Ver prompt completo</span><span class="when-open">Ocultar</span></span>
+        </summary>
+        <pre class="game-prompt border border-secondary-subtle rounded p-3 mt-2 mb-0" id="prompt-text">{{ game.prompt }}</pre>
+    </details>
+    <button type="button" class="btn btn-outline-light btn-sm game-prompt-copy" id="copy-prompt">
+        <i class="bi bi-clipboard me-1"></i><span>Copiar prompt</span>
+    </button>
 </section>
 
 <section>

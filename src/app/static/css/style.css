@@ -77,6 +77,45 @@ main {
     background: var(--bs-tertiary-bg);
 }
 
+.game-prompt-section {
+    position: relative;
+}
+
+.game-prompt-box > summary {
+    list-style: none;
+    cursor: pointer;
+    min-height: 2rem;
+    padding-right: 9.5rem; /* room for the copy button beside it */
+}
+
+.game-prompt-box > summary::-webkit-details-marker {
+    display: none;
+}
+
+.game-prompt-chevron {
+    display: inline-block;
+    transition: transform 0.15s ease;
+}
+
+.game-prompt-box[open] .game-prompt-chevron {
+    transform: rotate(90deg);
+}
+
+.game-prompt-box .when-open,
+.game-prompt-box[open] .when-closed {
+    display: none;
+}
+
+.game-prompt-box[open] .when-open {
+    display: inline;
+}
+
+.game-prompt-copy {
+    position: absolute;
+    top: 0;
+    right: 0;
+}
+
 .game-frame {
     display: block;
     width: min(100%, calc(80vh * 3 / 4));
