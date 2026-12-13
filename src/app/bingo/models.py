@@ -181,3 +181,42 @@ class Claim(models.Model):
         if self.prize == rules.LINEA and self.row is not None:
             return [n for n in card.grid[self.row] if n is not None]
         return card.numbers()
+
+
+class GameRecord(models.Model):
+    """A lasting summary of a game that drew at least one ball.
+
+    Filled in as the game is played; kept when the game or its room is deleted.
+    """
+
+    game = models.OneToOneField(Game, on_delete=models.SET_NULL, null=True, blank=True, related_name='record')
+    room_code = models.CharField(max_length=CODE_LENGTH)
+    room_created_at = models.DateTimeField()
+    started_at = models.DateTimeField(db_index=True)
+    last_ball_at = models.DateTimeField()
+    ended_at = models.DateTimeField(null=True, blank=True)
+    balls_drawn = models.PositiveSmallIntegerField(default=0)
+    balls_at_linea = models.PositiveSmallIntegerField(null=True, blank=True)
+    balls_at_bingo = models.PositiveSmallIntegerField(null=True, blank=True)
+    players = models.JSONField(default=list)
+    one_card_players = models.PositiveSmallIntegerField(default=0)
+    two_card_players = models.PositiveSmallIntegerField(default=0)
+    linea_winners = models.JSONField(default=list)
+    bingo_winners = models.JSONField(default=list)
+    invalid_claims = models.PositiveSmallIntegerField(default=0)
+    auto_interval = models.PositiveSmallIntegerField(null=True, blank=True)
+    players_removed = models.PositiveSmallIntegerField(default=0)
+
+    class Meta:
+        ordering = ['-started_at', '-pk']
+
+    def __str__(self):
+        return f'{self.room_code} {self.started_at:%Y-%m-%d %H:%M}'
+
+    @property
+    def finished(self):
+        return self.ended_at is not None
+
+    @property
+    def duration(self):
+        return (self.ended_at or self.last_ball_at) - self.started_at

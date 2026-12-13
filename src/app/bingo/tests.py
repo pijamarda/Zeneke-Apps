@@ -9,7 +9,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from . import rules
-from .models import CODE_ALPHABET, Card, Game, Player, Room, deal_cards
+from .models import CODE_ALPHABET, Card, Game, GameRecord, Player, Room, deal_cards
 from .rules import BINGO, FINISHED, LINEA, WAITING, GameState
 
 T0 = datetime(2026, 10, 20, 20, 0, tzinfo=dt_timezone.utc)
@@ -992,3 +992,115 @@ class CardCountTests(TwoCardTestCase):
         self.client.post(self.url('new_game', self.room))
         self.assertEqual(self.set_count(self.ana, 2).status_code, 200)
         self.assertEqual(Card.objects.filter(player__nickname='Ana').count(), 2)
+
+
+class GameRecordTests(TwoCardTestCase):
+    """Ana and Leo with 1 card each, Eva with 2."""
+
+    def record(self):
+        return GameRecord.objects.get()
+
+    def test_first_ball_creates_a_record(self):
+        self.assertFalse(GameRecord.objects.exists())
+        self.assertEqual(self.draw().status_code, 200)
+        record = self.record()
+        self.assertEqual(record.game, self.game(self.room))
+        self.assertEqual((record.room_code, record.balls_drawn), (self.room.code, 1))
+        self.assertEqual(record.players, ['Ana', 'Eva', 'Leo'])
+        self.assertEqual((record.one_card_players, record.two_card_players), (2, 1))
+        self.assertIsNone(record.auto_interval)
+        self.assertFalse(record.finished)
+        self.draw()
+        self.assertEqual(self.record().balls_drawn, 2)
+
+    def test_unplayed_games_are_not_recorded(self):
+        self.client.post(self.url('new_game', self.room))
+        self.client.post(self.url('new_game', self.room))
+        self.assertFalse(GameRecord.objects.exists())
+
+    def test_automatic_interval_is_recorded(self):
+        self.client.post(self.url('auto', self.room), {'interval': '10'})
+        self.draw()
+        self.assertEqual(self.record().auto_interval, 10)
+
+    def test_full_game(self):
+        self.draw()
+        self.playing(drawn=ROW2 + [5])
+        self.mark(self.room, self.ana, ROW2)
+        self.assertEqual(self.claim(self.room, self.ana, 'linea').status_code, 200)
+        numbers = rules.card_numbers(sample_grid())
+        leo_numbers = [4 if n == 3 else n for n in numbers]
+        self.playing(stage=rules.BINGO, drawn=leo_numbers[:-1])
+        self.mark(self.room, self.leo, leo_numbers)
+        self.assertEqual(self.claim(self.room, self.leo, 'bingo').status_code, 409)
+        self.playing(stage=rules.BINGO, drawn=leo_numbers)
+        self.assertEqual(self.claim(self.room, self.leo, 'bingo').status_code, 200)
+        record = self.record()
+        self.assertEqual(record.linea_winners, ['Ana'])
+        self.assertEqual(record.balls_at_linea, 6)
+        self.assertEqual(record.bingo_winners, ['Leo'])
+        self.assertEqual(record.balls_at_bingo, 15)
+        self.assertEqual(record.invalid_claims, 1)
+        self.assertTrue(record.finished)
+        self.assertIsNotNone(record.ended_at)
+
+    def test_shared_linea(self):
+        self.draw()
+        self.playing(drawn=ROW2)
+        self.mark(self.room, self.ana, ROW2)
+        self.mark(self.room, self.leo, ROW2)
+        self.claim(self.room, self.ana, 'linea')
+        self.claim(self.room, self.leo, 'linea')
+        record = self.record()
+        self.assertEqual(record.linea_winners, ['Ana', 'Leo'])
+        self.assertEqual(record.balls_at_linea, 5)
+
+    def test_removed_player_is_still_listed(self):
+        self.draw()
+        self.client.post(self.url('remove', self.room, self.player(self.room, 'Eva').pk))
+        self.draw()
+        record = self.record()
+        self.assertEqual(record.players, ['Ana', 'Eva', 'Leo'])
+        self.assertEqual(record.players_removed, 1)
+        self.assertEqual((record.one_card_players, record.two_card_players), (2, 0))
+
+    def test_record_survives_a_new_game_and_shows_abandoned(self):
+        for _ in range(3):
+            self.draw()
+        self.client.post(self.url('new_game', self.room))
+        record = self.record()
+        self.assertIsNone(record.game)
+        self.assertEqual(record.balls_drawn, 3)
+        self.assertFalse(record.finished)
+        self.assertEqual(record.duration, record.last_ball_at - record.started_at)
+        self.draw()
+        self.assertEqual(GameRecord.objects.count(), 2)
+
+    def test_record_survives_room_expiry(self):
+        self.draw()
+        Room.objects.filter(pk=self.room.pk).delete()
+        self.assertEqual(self.record().room_code, self.room.code)
+
+
+class GameRecordAdminTests(GameTestCase):
+    def test_staff_sees_records_read_only(self):
+        from django.contrib.auth import get_user_model
+        self.draw()
+        record = GameRecord.objects.get()
+        admin = Client()
+        admin.force_login(get_user_model().objects.create_superuser('fer', password='strong-pass-123'))
+        page = admin.get(reverse('admin:bingo_gamerecord_changelist'))
+        self.assertContains(page, self.room.code)
+        self.assertContains(page, 'Abandoned')
+        self.assertNotContains(page, reverse('admin:bingo_gamerecord_add'))
+        detail = admin.get(reverse('admin:bingo_gamerecord_change', args=[record.pk]))
+        self.assertEqual(detail.status_code, 200)
+        self.assertNotContains(detail, 'name="_save"')
+        delete = admin.post(reverse('admin:bingo_gamerecord_delete', args=[record.pk]), {'post': 'yes'})
+        self.assertEqual(delete.status_code, 403)
+        self.assertTrue(GameRecord.objects.exists())
+
+    def test_visitor_is_sent_to_admin_login(self):
+        url = reverse('admin:bingo_gamerecord_changelist')
+        response = Client().get(url)
+        self.assertRedirects(response, reverse('admin:login') + '?next=' + url)
