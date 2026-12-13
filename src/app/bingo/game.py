@@ -2,11 +2,11 @@
 from datetime import timedelta
 
 from django.db import transaction
-from django.db.models import F
+from django.db.models import Count, F
 from django.utils import timezone
 
 from . import rules
-from .models import Card, Claim, Game, Room, deal_cards, rng
+from .models import Card, Claim, Game, GameRecord, Room, deal_cards, rng
 
 REFUSALS = {
     'waiting': 'La partida aún no ha empezado.',
@@ -81,6 +81,7 @@ def draw(room, seen, now=None):
         if refusal:
             raise Refused(refusal)
         new_state, _ = rules.draw_ball(state, rng)
+        _record_draw(room, game, new_state, now)
         return new_state, {'last_draw_at': now}
 
     return update_game(room, change, now)
@@ -114,9 +115,16 @@ def claim(room, player, prize, now=None):
         Claim.objects.create(
             game=game, player=player, prize=prize, position=card.position, row=row, created_at=now
         )
+        _record_win(game, player, prize, state, now)
         return rules.start_pause(state, prize, now)
 
-    return update_game(room, change, now)
+    try:
+        return update_game(room, change, now)
+    except Refused as exc:
+        if exc.code in ('invalid_linea', 'invalid_bingo'):
+            # The refusal rolled back the claim's transaction, so count it here.
+            GameRecord.objects.filter(game__room=room).update(invalid_claims=F('invalid_claims') + 1)
+        raise
 
 
 def continue_game(room, now=None):
@@ -164,7 +172,45 @@ def remove_player(room, player, now=None):
         player.save(update_fields=['removed'])
         player.cards.all().delete()
         player.claims.all().delete()
+        GameRecord.objects.filter(game__room=room).update(players_removed=F('players_removed') + 1)
     room.touch(now)
+
+
+# Game records: called inside the transaction that changes the game.
+
+def _record_draw(room, game, state, now):
+    record = GameRecord.objects.filter(game=game).first()
+    if record is None:
+        record = GameRecord(
+            game=game, room_code=room.code, room_created_at=room.created_at, started_at=now,
+        )
+    record.balls_drawn = len(state.drawn)
+    record.last_ball_at = now
+    counts = Card.objects.filter(game=game).values('player__nickname').annotate(n=Count('pk'))
+    nicknames = set(record.players)
+    nicknames.update(row['player__nickname'] for row in counts)
+    record.players = sorted(nicknames, key=str.casefold)
+    record.one_card_players = sum(1 for row in counts if row['n'] == 1)
+    record.two_card_players = sum(1 for row in counts if row['n'] == 2)
+    if room.auto_interval:
+        record.auto_interval = room.auto_interval
+    record.save()
+
+
+def _record_win(game, player, prize, state, now):
+    record = GameRecord.objects.filter(game=game).first()
+    if record is None:
+        return
+    if prize == rules.LINEA:
+        record.linea_winners = record.linea_winners + [player.nickname]
+        if record.balls_at_linea is None:
+            record.balls_at_linea = len(state.drawn)
+    else:
+        record.bingo_winners = record.bingo_winners + [player.nickname]
+        if record.balls_at_bingo is None:
+            record.balls_at_bingo = len(state.drawn)
+            record.ended_at = now
+    record.save()
 
 
 def _winners(game, prize, cards):
