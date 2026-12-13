@@ -893,6 +893,14 @@ class TwoCardStateTests(TwoCardTestCase):
         self.assertNotContains(one, 'data-card="1"')
         self.assertNotContains(one, 'Cartón 1')
 
+    def test_cards_are_framed_and_a_single_card_is_titled(self):
+        two = self.eva.get(self.url('room', self.room))
+        self.assertContains(two, 'class="card-frame"', count=2)
+        self.assertNotContains(two, 'Tu cartón')
+        one = self.ana.get(self.url('room', self.room))
+        self.assertContains(one, 'class="card-frame"', count=1)
+        self.assertContains(one, 'Tu cartón')
+
 
 class TwoCardMarkTests(TwoCardTestCase):
     def test_marks_belong_to_one_card(self):
