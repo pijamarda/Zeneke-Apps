@@ -34,7 +34,8 @@
 
     <div class="bingo-cards{% if cards|length > 1 %} two{% endif %}" id="cards">
         {% for card in cards %}
-            {% if cards|length > 1 %}<div class="card-label">Cartón {{ card.label }}</div>{% endif %}
+            <div class="card-frame">
+            <div class="card-label">{% if cards|length > 1 %}Cartón {{ card.label }}{% else %}Tu cartón{% endif %}</div>
             <table class="bingo-card" data-card="{{ card.position }}">
                 {% for row in card.rows %}
                 <tr>
@@ -48,6 +49,7 @@
                 </tr>
                 {% endfor %}
             </table>
+            </div>
         {% endfor %}
     </div>
 

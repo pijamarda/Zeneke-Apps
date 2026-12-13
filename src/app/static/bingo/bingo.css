@@ -173,15 +173,23 @@ body.bingo {
     font-size: 1.1rem;
 }
 
-.card-label {
-    margin: 0.5rem 0 0.1rem 3px;
-    font-size: 0.85rem;
-    font-weight: 600;
-    color: rgba(255, 255, 255, 0.6);
+/* Each card sits in its own frame so it is not confused with the drawn balls. */
+.card-frame {
+    padding: 0.4rem 0.35rem 0.35rem;
+    border: 2px solid rgba(255, 193, 7, 0.75);
+    border-radius: 0.9rem;
+    background: rgba(255, 255, 255, 0.05);
 }
 
-.card-label:first-child {
-    margin-top: 0;
+.card-frame + .card-frame {
+    margin-top: 0.6rem;
+}
+
+.card-label {
+    margin: 0 0 0.15rem 0.4rem;
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: #ffc107;
 }
 
 .claim-buttons {

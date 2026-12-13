@@ -186,7 +186,8 @@
     const two = state.me.cards.length > 1;
     const parts = [];
     state.me.cards.forEach((card) => {
-      if (two) parts.push(el('div', 'card-label', 'Cartón ' + (card.position + 1)));
+      const frame = el('div', 'card-frame');
+      frame.appendChild(el('div', 'card-label', two ? 'Cartón ' + (card.position + 1) : 'Tu cartón'));
       const table = el('table', 'bingo-card');
       table.dataset.card = card.position;
       card.grid.forEach((row) => {
@@ -198,7 +199,8 @@
         });
         table.appendChild(tr);
       });
-      parts.push(table);
+      frame.appendChild(table);
+      parts.push(frame);
     });
     container.classList.toggle('two', two);
     container.replaceChildren(...parts);
