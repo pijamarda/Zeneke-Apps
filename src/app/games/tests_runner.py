@@ -651,6 +651,15 @@ class AgyLogTests(SimpleTestCase):
                                        'turns': 4, 'cost_usd': None, 'served_model': None})
         self.assertEqual(self.audit(log), [])
 
+    def test_real_agy_tool_names(self):
+        # As logged by agy on Fer's machine, 2026-12-14.
+        target = str(self.workdir / 'index.html')
+        log = self.parse(agy_init(), *agy_tool(2, 'write_file', Path=target),
+                         *agy_tool(4, 'read_file', EndLine=800, Path=target, StartLine=1), agy_result())
+        self.assertEqual(self.audit(log), [])
+        outside = self.parse(agy_init(), *agy_tool(2, 'read_file', Path='/etc/passwd'), agy_result())
+        self.assertTrue(self.audit(outside))
+
     def test_list_dir_inside_allowed(self):
         inside = self.parse(agy_init(), *agy_tool(2, 'list_dir', DirectoryPath=str(self.workdir)), agy_result())
         self.assertEqual(self.audit(inside), [])

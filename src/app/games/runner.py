@@ -308,8 +308,13 @@ def claude_invocation(run, executable, prompt):
 # its permission mode (only edits inside the workspace are approved; anything
 # else is refused without asking in print mode) and on a stricter audit.
 
+# write_file and read_file are the names agy actually used on 2026-12-14; the
+# others are the names its docs list, kept in case a version uses them.
 # list_dir is allowed too (inside the folder only): agy agents like to look first.
-AGY_FILE_TOOLS = ('view_file', 'write_to_file', 'replace_file_content', 'multi_replace_file_content', 'list_dir')
+AGY_FILE_TOOLS = (
+    'write_file', 'read_file', 'edit_file',
+    'view_file', 'write_to_file', 'replace_file_content', 'multi_replace_file_content', 'list_dir',
+)
 # In print mode a refused command ends the agent's turn, so say up front that
 # there is nothing to look at and no shell (claude simply has no such tool).
 AGY_INSTRUCTION = ('The current folder is empty. Shell commands are not available: any command is '
