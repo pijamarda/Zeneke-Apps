@@ -75,7 +75,7 @@ uv run --project .. python manage.py run_game_models pacman --list --batch b1
 uv run --project .. python manage.py run_game_models pacman --batch b1
 uv run --project .. python manage.py run_game_models arkanoid --only claude-opus-5-5 --only claude-sonnet-5-5
 uv run --project .. python manage.py run_game_models arkanoid --only claude-opus-5-5 --force
-uv run --project .. python manage.py run_game_models arkanoid --batch google
+uv run --project .. python manage.py run_game_models arkanoid --batch g-hydrogen
 ```
 
 - `--list` shows what would run and stops.
@@ -94,7 +94,7 @@ What each run does:
 
 ### Gemini runs (agy)
 
-A `[[run]]` with `runner = "agy"` and `vendor = "google"` runs `agy -p` instead (see the `google` batch in each `runs.toml`). Check the model ids with `agy models` first: they include the effort (`gemini-4-hydrogen-high`) and depend on the account. Use `--agy-bin` or `GAMES_AGY_BIN` if `agy` is not on your `PATH`.
+A `[[run]]` with `runner = "agy"` and `vendor = "google"` runs `agy -p` instead (see the `g-hydrogen`, `g-neon` and `g-carbon` batches in each `runs.toml`: one per Gemini 4 model, every effort level). Check the model ids with `agy models` first: they include the effort (`gemini-4-hydrogen-high`) and depend on the account. Use `--agy-bin` or `GAMES_AGY_BIN` if `agy` is not on your `PATH`.
 
 `agy` can't be isolated as tightly as Claude Code, so it differs in a few ways:
 
