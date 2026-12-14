@@ -144,7 +144,7 @@ A `validate_ayer` management command SHALL verify either all editions in the lib
 - **THEN** the command reports the specific missing or invalid fields and exits non-zero
 
 ### Requirement: Automated daily generation workflow is documented as a reusable agent skill
-The repository SHALL include a reusable Antigravity skill for daily `/schedule` runs that targets yesterday's date in `Europe/Madrid`, skips existing date folders idempotently, researches 3–5 top global news stories in English, generates one tasteful non-explicit multi-story Nano Banana 3 illustration, saves the image and `meta.toml` with measured duration and rough cost/token estimates, validates and tests the edition, and pushes directly to `main`.
+The repository SHALL include a reusable Antigravity skill for daily `/schedule` runs that targets yesterday's date in `Europe/Madrid`, skips existing date folders idempotently, researches 3–5 top global and Spanish news stories (written in English), generates one tasteful non-explicit multi-story Nano Banana 3 illustration, saves the image and `meta.toml` with measured duration and rough cost/token estimates, validates and tests the edition, and pushes directly to `main`.
 
 #### Scenario: Existing edition is skipped idempotently
 - **WHEN** the daily scheduled run executes for a date whose `src/app/ayer/library/<YYYY>/<MM>/<DD>/` folder already contains a valid edition
@@ -153,3 +153,7 @@ The repository SHALL include a reusable Antigravity skill for daily `/schedule` 
 #### Scenario: Sensitive news depicted tastefully
 - **WHEN** one of yesterday's top stories involves a death, disaster or conflict
 - **THEN** the skill directs the agent to represent it symbolically and respectfully without graphic or explicit imagery
+
+#### Scenario: Spanish news is checked alongside global headlines
+- **WHEN** the daily scheduled run researches stories for the target date
+- **THEN** the skill directs the agent to search Spanish headlines as well as global news and include at least one notable Spain story among the 3–5 stories, written and illustrated in English
