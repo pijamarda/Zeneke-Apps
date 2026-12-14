@@ -620,7 +620,7 @@ class AgyCommandTests(SimpleTestCase):
                              vendor='google', runner='agy')
         argv, env, stdin = runner.agy_command(run, '/bin/agy', 'Blocks.\n')
         self.assertEqual(argv[:2], ['/bin/agy', '-p'])
-        self.assertEqual(argv[2], f'Blocks.\n\n{runner.SAVE_INSTRUCTION}\n')
+        self.assertEqual(argv[2], f'Blocks.\n\n{runner.SAVE_INSTRUCTION} {runner.AGY_INSTRUCTION}\n')
         self.assertEqual(argv[argv.index('--model') + 1], 'gemini-4-hydrogen-high')
         self.assertEqual(argv[argv.index('--mode') + 1], 'accept-edits')
         self.assertEqual(argv[argv.index('--output-format') + 1], 'stream-json')
@@ -650,6 +650,12 @@ class AgyLogTests(SimpleTestCase):
         self.assertEqual(log.stats(), {'api_seconds': 52, 'output_tokens': 21000, 'thinking_tokens': 5000,
                                        'turns': 4, 'cost_usd': None, 'served_model': None})
         self.assertEqual(self.audit(log), [])
+
+    def test_list_dir_inside_allowed(self):
+        inside = self.parse(agy_init(), *agy_tool(2, 'list_dir', DirectoryPath=str(self.workdir)), agy_result())
+        self.assertEqual(self.audit(inside), [])
+        outside = self.parse(agy_init(), *agy_tool(2, 'list_dir', DirectoryPath='/tmp'), agy_result())
+        self.assertTrue(self.audit(outside))
 
     def test_falls_back_to_run_duration(self):
         log = self.parse(agy_init(), agy_result())

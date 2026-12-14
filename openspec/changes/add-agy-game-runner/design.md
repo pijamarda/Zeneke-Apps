@@ -12,7 +12,7 @@
 
 1. **Prompt as argument, save instruction appended.** The prompt goes as the `-p` value, with the same "Save the complete game as index.html in the current folder." line appended (claude gets it as an appended system prompt; `agy` has none). Stdin is left empty.
 2. **Permission mode `accept-edits`.** It approves edits inside the workspace (the temp folder) and nothing else, so commands, web, MCP and outside writes are soft-denied. `auto` would approve "safe" commands, which we don't want.
-3. **Strict audit instead of a reduced tool list.** Allowed tools: `view_file`, `write_to_file`, `replace_file_content`, `multi_replace_file_content`. Paths are read from every string parameter whose name contains `path`, `file` or `dir`. Any other tool, any outside path, or any entry in `denied_actions` makes the run contaminated (kept log and folder, batch stops), matching the claude rule that refused calls still count. The init tool list is not checked, since `agy` always loads its full set.
+3. **Strict audit instead of a reduced tool list.** Allowed tools: `view_file`, `write_to_file`, `replace_file_content`, `multi_replace_file_content`, and `list_dir` (added after the first real run, see Findings). Paths are read from every string parameter whose name contains `path`, `file` or `dir`. Any other tool, any outside path, or any entry in `denied_actions` makes the run contaminated (kept log and folder, batch stops), matching the claude rule that refused calls still count. The init tool list is not checked, since `agy` always loads its full set.
 4. **Agent notes folder.** Antigravity may keep per-conversation notes under `~/.gemini`. A path under `~/.gemini` with this run's `conversation_id` as one of its folder names is treated as inside: it can only hold this run's own files.
 5. **Measurements.** `api_seconds` = sum of `duration_seconds` of finished `agent_response` steps (model time, not tool time), falling back to the result's `duration_seconds`. `output_tokens` and a new `thinking_tokens` come from `result.usage`; `turns` from `num_turns`. `served_model`, `cost_usd` and `max_output_tokens` are left out.
 6. **Failures.** `status` other than `SUCCESS`, or a non-zero exit, is a runner error. No `agy` message is known to mean "output limit", so every such error stops the batch, as an unknown claude error does. Timeouts work as before.
@@ -22,3 +22,9 @@
 
 - Flag names and event shapes come from docs, not a real run. Task 3.1 is a smoke test on Fer's machine; the first real log settles parameter names, the notes folder and whether Gemini habitually tries commands (which would make every run contaminated; then we decide whether a refused command should count).
 - Global rules or skills could still load and can't be detected from the log.
+
+## Findings from the first real run (2026-12-14, agy on Fer's machine, gemini-4-hydrogen-high)
+
+- `init` lists ~50 tools (browser, MCP, image, subagent...), `model` echoed, `cwd` the temp folder. Tool steps carry `tool_info.parameters` with `CommandLine` for `run_command`, as documented. `result` is nested under `result`; `denied_actions` entries are `{action, display_name}`.
+- The first action was `run_command ls -la <temp folder>`. It was soft-denied, and the run ended at once: status SUCCESS, empty response, 1 turn, 81 output tokens, no file. A refused action ends the turn in print mode.
+- Fix: the `agy` save line now also says the folder is empty and commands are refused, and `list_dir` inside the folder is allowed.
