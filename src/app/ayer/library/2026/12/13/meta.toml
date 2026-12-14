@@ -1,0 +1,39 @@
+title = "Starlight Over Miami, AI Defenses & a Farewell to the Father of the G20"
+generated_at = "2026-12-14T09:31:21Z"
+image_model = "Nano Banana 3"
+agent_model = "Antigravity"
+image_aspect_ratio = "16:9"
+duration_seconds = 79
+cost_usd_estimated = 0.06
+tokens_estimated = 8500
+image_prompt = """
+A richly detailed editorial magazine cover illustration in a painterly gouache and ink style (evoking The New Yorker and classic illustrated broadsheets), weaving four world news scenes from December 13, 2026 into one cohesive twilight-to-night panoramic vista, with NO text, NO words, NO letters, and NO watermarks anywhere in the image. Across the sweeping upper half of the sky, a deep velvet cosmos reveals a breathtaking swirling galaxy dense with millions of shimmering gold, sapphire, and rose stars observed by a sleek floating space telescope silhouetted near the upper left, while slender silver Geminid meteors streak gracefully across the upper sky. In the center mid-ground along a glowing tropical Miami waterfront, palm trees frame a grand circular coastal summit pavilion illuminated in warm amber light, ringed by colorful international flags and small diplomatic silhouettes gathering around a round conference table overlooking the calm bay. On the left side of the waterfront plaza, a luminous cyan holographic shield and glowing padlock hover protectively over a stylized glass server pavilion as harmless sparks of tangled binary light ricochet off the translucent barrier. In the quiet right foreground on a stone terrace overlooking the water, a respectful symbolic tribute features a warm glowing brass lantern, a single vivid red maple leaf resting softly on an empty wooden statesman's chair, and a soft pool of candlelight. Rich nocturnal blues, warm golden coastal light, crisp ink linework, balanced wide 16:9 editorial composition.
+"""
+
+[[story]]
+headline = "NASA's Roman Space Telescope unveils a sea of 10 million stars"
+summary = "NASA's Nancy Grace Roman Space Telescope revealed a breathtaking wide-field view of more than 10 million stars in the Large Magellanic Cloud, while the annual Geminid meteor shower lit up mid-December skies."
+visual = "Across the sweeping night sky at the top, a space telescope gazes into a luminous galaxy band of millions of stars streaked by Geminid meteors."
+source_name = "ScienceDaily / NASA"
+source_url = "https://www.sciencedaily.com/releases/2026/12/261212012810.htm"
+
+[[story]]
+headline = "World leaders converge in south Florida for a tense Miami G20 Summit"
+summary = "U.S. President Donald Trump welcomed heads of state including Chinese President Xi Jinping and European leaders to south Florida ahead of the G20 Leaders' Summit amid sharp divisions over trade and Russia's war in Ukraine."
+visual = "In the center mid-ground along the palm-lined Miami waterfront, international flags ring a glowing circular summit pavilion overlooking the bay."
+source_name = "RFE/RL"
+source_url = "https://www.rferl.org/a/trump-xi-putin-g20-miami-doral-ukraine-russia/33919251.html"
+
+[[story]]
+headline = "Australia presses AI CEOs over escalating AI-powered cyberattacks"
+summary = "On the sidelines of the Miami G20 on December 13, Australian Prime Minister Anthony Albanese met separately with OpenAI's Sam Altman, Anthropic's Dario Amodei, and Google's Sundar Pichai to push for human oversight and stronger AI cyber defenses."
+visual = "On the left plaza, a glowing cyan holographic shield and padlock protect a glass server pavilion while stray streaks of light bounce harmlessly off the barrier."
+source_name = "Al Jazeera"
+source_url = "https://www.aljazeera.com/news/2026/12/14/australias-albanese-calls-for-human-oversight-as-ai-cyberattacks-escalate"
+
+[[story]]
+headline = "Former Canadian Prime Minister Paul Martin, 'father of the G20,' dies at 88"
+summary = "Paul Martin, Canada's 21st prime minister and a founding architect of the G20 finance forum, died in Montreal on December 13 at age 88, drawing global tributes as world leaders gathered for the summit he helped create."
+visual = "In the quiet right foreground terrace, a warm brass lantern and candles illuminate an empty wooden chair holding a single red maple leaf."
+source_name = "The Guardian"
+source_url = "https://www.theguardian.com/world/2026/dec/14/paul-martin-former-canadia-pm-father-of-g20-dies-aged-88"
