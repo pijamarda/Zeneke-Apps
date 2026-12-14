@@ -193,6 +193,7 @@ class RunLog:
     result: dict | None = None
     denied: list = field(default_factory=list)   # actions the runner refused (agy)
     notes_dirs: tuple = ()                       # runner folders this run may use (agy)
+    notes_root: Path | None = None               # where those folders live (the run's ~/.gemini)
 
     @property
     def is_error(self):
@@ -438,24 +439,38 @@ def agy_paths(tool_input):
             yield from (v for v in value if isinstance(v, str))
 
 
+# agy keeps state that carries over between conversations under ~/.gemini
+# (conversation summaries, brain notes, implicit memory), and loads global
+# rules, skills and MCP servers from the home folder. Each run therefore gets a
+# throwaway HOME holding only these files from the real one: the sign-in and
+# the CLI settings.
+AGY_HOME_FILES = (
+    '.gemini/antigravity-cli/antigravity-oauth-token-unified',
+    '.gemini/antigravity-cli/settings.json',
+    '.gemini/antigravity-cli/installation_id',
+)
+AGY_TOKEN = AGY_HOME_FILES[0]
+
+
+def make_run_home(files, real_home=None):
+    """A new temp folder with copies of the given files from the real home."""
+    real_home = Path(real_home or Path.home())
+    home = Path(tempfile.mkdtemp(prefix='game-home-'))
+    for name in files:
+        source = real_home / name
+        if source.is_file():
+            target = home / name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(source, target)
+    return home
+
+
 def agy_preflight(home=None):
-    """Owner configuration that agy may load into a run and cannot be turned off."""
-    home = Path(home or Path.home())
-    warnings = []
-    rules = home / '.gemini' / 'GEMINI.md'
-    if rules.is_file() and rules.stat().st_size:
-        warnings.append(f'{rules} exists: agy may load these global rules into the run')
-    mcp = home / '.gemini' / 'config' / 'mcp_config.json'
-    try:
-        servers = (json.loads(mcp.read_text(encoding='utf-8')) or {}).get('mcpServers') if mcp.is_file() else None
-    except (OSError, ValueError, AttributeError):
-        servers = True
-    if servers:
-        warnings.append(f'{mcp} lists MCP servers: agy may offer them to the run (a call to one is rejected)')
-    skills = home / '.agents' / 'skills'
-    if skills.is_dir() and any(skills.iterdir()):
-        warnings.append(f'{skills} is not empty: agy may load these skills into the run')
-    return warnings
+    """Warnings before the first agy run: only a missing sign-in, now that runs get their own home."""
+    token = Path(home or Path.home()) / AGY_TOKEN
+    if not token.is_file():
+        return [f'{token} not found: sign in by running agy once, or the runs will fail']
+    return []
 
 
 RUNNERS = {
@@ -469,6 +484,7 @@ RUNNERS = {
         'check_init_tools': True,
         'output_cap': True,
         'preflight': None,
+        'home_files': None,
     },
     'agy': {
         'invocation': agy_command,
@@ -480,6 +496,7 @@ RUNNERS = {
         'check_init_tools': False,
         'output_cap': False,
         'preflight': agy_preflight,
+        'home_files': AGY_HOME_FILES,
     },
 }
 
@@ -497,7 +514,7 @@ def _paths_in(tool_input):
             yield from (v for v in value if isinstance(v, str))
 
 
-def path_inside(workdir, value, notes_dirs=()):
+def path_inside(workdir, value, notes_dirs=(), notes_root=None):
     """True when value, resolved against workdir (with .. and symlinks), stays inside it.
 
     notes_dirs: folder names (agy's conversation id) that mark the runner's own
@@ -512,7 +529,7 @@ def path_inside(workdir, value, notes_dirs=()):
         return True
     if notes_dirs:
         try:
-            gemini = (Path.home() / '.gemini').resolve()
+            gemini = Path(notes_root or Path.home() / '.gemini').resolve()
         except (OSError, RuntimeError):
             return False
         if candidate.is_relative_to(gemini):
@@ -548,7 +565,7 @@ def audit(run_log, workdir, allowed_tools=ALLOWED_TOOLS, *, paths=None, check_in
         if not call_paths:
             problems.append(f'{call.name} call without a path')
         for value in call_paths:
-            if not path_inside(workdir, value, run_log.notes_dirs):
+            if not path_inside(workdir, value, run_log.notes_dirs, run_log.notes_root):
                 problems.append(f'{call.name} outside its folder: {value}')
     for action in run_log.denied:
         if isinstance(action, dict):
@@ -779,11 +796,35 @@ def run_fields(run, stats, *, prompt_version, runner_version, today=None):
     }
 
 
-def execute(run, *, game_dir, prompt, prompt_version, logs_dir, repo_root, executable,
-            runner_version=None, today=None):
+def execute(run, **kwargs):
     """Run one model; save its game, or record its failure if the model caused it."""
+    files = RUNNERS[run.runner].get('home_files')
+    if not files:
+        return _execute(run, **kwargs)
+    home = make_run_home(files)
+    try:
+        return _execute(run, home=home, **kwargs)
+    finally:
+        keep_refreshed_sign_in(home, files[0])
+        shutil.rmtree(home, ignore_errors=True)
+
+
+def keep_refreshed_sign_in(home, token_name, real_home=None):
+    """If the run refreshed the sign-in token, copy it back so the real one stays current."""
+    used, real = Path(home) / token_name, Path(real_home or Path.home()) / token_name
+    try:
+        if used.is_file() and real.is_file() and used.read_bytes() != real.read_bytes():
+            shutil.copy2(used, real)
+    except OSError:
+        pass
+
+
+def _execute(run, *, game_dir, prompt, prompt_version, logs_dir, repo_root, executable,
+             runner_version=None, today=None, home=None):
     runner = RUNNERS[run.runner]
     argv, extra_env, stdin_text = runner['invocation'](run, executable, prompt)
+    if home is not None:
+        extra_env = {**extra_env, 'HOME': str(home)}
     log_path = log_file_path(logs_dir, game_dir, f'{run.vendor}-{run.slug}')
     outcome = Outcome(run, FAILED, log_path=log_path)
 
@@ -798,6 +839,8 @@ def execute(run, *, game_dir, prompt, prompt_version, logs_dir, repo_root, execu
         return outcome
 
     run_log = agent.log
+    if home is not None:
+        run_log.notes_root = Path(home) / '.gemini'
     outcome.stats = run_log.stats()
     fields = run_fields(run, outcome.stats, prompt_version=prompt_version,
                         runner_version=runner_version, today=today)

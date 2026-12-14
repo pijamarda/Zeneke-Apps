@@ -32,7 +32,10 @@ FAKE_CLAUDE = textwrap.dedent('''\
     with open(os.environ['FAKE_CLAUDE_RECORD'], 'a') as fh:
         fh.write(json.dumps({
             'argv': sys.argv[1:], 'cwd': os.getcwd(), 'stdin': stdin,
-            'env': {k: v for k, v in os.environ.items() if k.startswith('CLAUDE_CODE_')},
+            'env': {k: v for k, v in os.environ.items() if k.startswith('CLAUDE_CODE_') or k == 'HOME'},
+            'home_files': sorted(os.path.relpath(os.path.join(d, f), os.environ['HOME'])
+                                 for d, _, fs in os.walk(os.environ['HOME']) for f in fs)
+                          if os.environ.get('HOME', '').rsplit('/', 1)[-1].startswith('game-home-') else None,
             'cwd_files': sorted(os.listdir('.')),
         }) + '\\n')
     model = sys.argv[sys.argv.index('--model') + 1]
@@ -696,16 +699,48 @@ class AgyLogTests(SimpleTestCase):
         log = self.parse(agy_init(), *agy_tool(2, 'write_to_file', TargetFile=str(notes)), agy_result())
         self.assertEqual(self.audit(log), [])
 
-    def test_preflight(self):
+    def test_preflight_needs_sign_in(self):
         home = self.workdir
+        self.assertEqual(len(runner.agy_preflight(home)), 1)
+        token = home / runner.AGY_TOKEN
+        token.parent.mkdir(parents=True)
+        token.write_text('t')
         self.assertEqual(runner.agy_preflight(home), [])
-        (home / '.gemini' / 'config').mkdir(parents=True)
-        (home / '.gemini' / 'GEMINI.md').write_text('Always use tabs.')
-        (home / '.gemini' / 'config' / 'mcp_config.json').write_text('{"mcpServers": {"github": {}}}')
-        (home / '.agents' / 'skills' / 'x').mkdir(parents=True)
-        self.assertEqual(len(runner.agy_preflight(home)), 3)
-        (home / '.gemini' / 'config' / 'mcp_config.json').write_text('{"mcpServers": {}}')
-        self.assertEqual(len(runner.agy_preflight(home)), 2)
+
+    def test_run_home_holds_only_sign_in_and_settings(self):
+        real = self.workdir
+        cli = real / '.gemini' / 'antigravity-cli'
+        (cli / 'brain' / 'old-conversation').mkdir(parents=True)
+        (cli / 'antigravity-oauth-token-unified').write_text('token')
+        (cli / 'settings.json').write_text('{}')
+        (cli / 'conversation_summaries.db').write_text('Prism Break')
+        (real / '.gemini' / 'GEMINI.md').write_text('rules')
+        home = runner.make_run_home(runner.AGY_HOME_FILES, real)
+        self.addCleanup(shutil.rmtree, home, ignore_errors=True)
+        files = sorted(str(f.relative_to(home)) for f in home.rglob('*') if f.is_file())
+        self.assertEqual(files, ['.gemini/antigravity-cli/antigravity-oauth-token-unified',
+                                 '.gemini/antigravity-cli/settings.json'])
+
+    def test_refreshed_token_copied_back(self):
+        real, home = self.workdir / 'real', self.workdir / 'home'
+        for folder, text in ((real, 'old'), (home, 'new')):
+            token = folder / runner.AGY_TOKEN
+            token.parent.mkdir(parents=True)
+            token.write_text(text)
+        runner.keep_refreshed_sign_in(home, runner.AGY_TOKEN, real)
+        self.assertEqual((real / runner.AGY_TOKEN).read_text(), 'new')
+
+    def test_notes_under_run_home(self):
+        home = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, home, ignore_errors=True)
+        notes = home / '.gemini' / 'antigravity-cli' / 'brain' / CONVERSATION / 'task.md'
+        log = self.parse(agy_init(), *agy_tool(2, 'write_file', Path=str(notes)), agy_result())
+        log.notes_root = home / '.gemini'
+        self.assertEqual(self.audit(log), [])
+        real = Path.home() / '.gemini' / 'antigravity-cli' / 'brain' / CONVERSATION / 'task.md'
+        log = self.parse(agy_init(), *agy_tool(2, 'read_file', Path=str(real)), agy_result())
+        log.notes_root = home / '.gemini'
+        self.assertTrue(self.audit(log))
 
 
 class AgyRunCommandTests(CommandFixture):
@@ -747,6 +782,10 @@ batch = "g"
         self.assertEqual(meta['timeout_minutes'], 1)
         call = self.records()[0]
         self.assertEqual(call['stdin'], '')
+        # Its own throwaway HOME, gone afterwards.
+        self.assertTrue(Path(call['env']['HOME']).name.startswith('game-home-'))
+        self.assertFalse(Path(call['env']['HOME']).exists())
+        self.assertEqual(call['home_files'], [])
         self.assertIn('Blocks.', call['argv'][1])
         self.assertEqual(call['cwd_files'], [])
 

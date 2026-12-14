@@ -16,7 +16,7 @@ A game folder MAY contain `runs.toml`. It SHALL hold a `[defaults]` table and on
 - **THEN** the command exits with an error naming the problem and starts no model
 
 ### Requirement: The agent can only use file tools inside its folder
-The agent SHALL be limited to reading, writing and editing files in its temp folder, and permission requests SHALL be refused rather than asked. For the claude runner, the agent SHALL be offered only those tools and SHALL NOT load the owner's personal settings, CLAUDE.md memory, plugins, skills, hooks or MCP servers. For the agy runner, which cannot remove tools or skip the owner's configuration, the run SHALL use a permission mode that approves only edits inside the folder, with the terminal sandbox on, and the command SHALL warn before the first agy run when global rules, MCP servers or skills are configured on the machine.
+The agent SHALL be limited to reading, writing and editing files in its temp folder, and permission requests SHALL be refused rather than asked. For the claude runner, the agent SHALL be offered only those tools and SHALL NOT load the owner's personal settings, CLAUDE.md memory, plugins, skills, hooks or MCP servers. For the agy runner, which cannot remove tools or skip the owner's configuration, the run SHALL use a permission mode that approves only edits inside the folder, with the terminal sandbox on, and SHALL run with its own temporary home folder holding only the owner's sign-in and CLI settings, so that no conversation history, memory, rules, skills or MCP servers from the owner's home reach it.
 
 #### Scenario: Command tool unavailable
 - **WHEN** a claude-run agent tries to run a shell command
@@ -30,9 +30,9 @@ The agent SHALL be limited to reading, writing and editing files in its temp fol
 - **WHEN** the agent asks to read a file outside its temp folder
 - **THEN** the request is refused
 
-#### Scenario: agy preflight warning
-- **WHEN** an agy run is about to start and `~/.gemini/GEMINI.md` exists
-- **THEN** the command prints a warning that it may be loaded into the run
+#### Scenario: agy run cannot see earlier runs
+- **WHEN** an agy run starts after other agy conversations on the same machine
+- **THEN** its home folder holds no summaries, notes or memory of them, and it is deleted after the run
 
 ### Requirement: Every run is audited after it finishes
 The command SHALL record every tool call the agent makes. A run SHALL be rejected as contaminated if any call used a tool other than read, write or edit, named a path that resolves outside its temp folder (including through `..` or a symlink), or if the runner reports any refused action. For the agy runner, a path inside the runner's own folder for this run's conversation SHALL count as inside. A rejected run SHALL NOT be written to the library.
