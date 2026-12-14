@@ -169,14 +169,14 @@ class ConfigTests(SimpleTestCase):
         runs = runner.load_runs(game_dir)
         self.assertTrue(runs)
         for r in runs:
-            expected = ('agy', 'google') if r.batch == 'google' else ('claude', 'anthropic')
+            expected = ('agy', 'google') if (r.batch or '').startswith('g-') else ('claude', 'anthropic')
             self.assertEqual((r.runner, r.vendor), expected, r.slug)
 
     def test_shipped_pacman_runs_batches(self):
         game_dir = Path(settings.BASE_DIR) / 'games' / 'library' / 'pacman'
         runs = runner.load_runs(game_dir)
         for r in runs:
-            expected = ('agy', 'google') if r.batch == 'google' else ('claude', 'anthropic')
+            expected = ('agy', 'google') if (r.batch or '').startswith('g-') else ('claude', 'anthropic')
             self.assertEqual((r.runner, r.vendor), expected, r.slug)
         for batch in ('b1', 'b2', 'b3', 'b4'):
             models = [r.model for r in runner.select_runs(runs, batch=batch)]

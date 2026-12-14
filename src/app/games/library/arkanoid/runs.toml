@@ -92,15 +92,62 @@ slug = "claude-fable-5-2"
 name = "Fable 5.2"
 batch = "fable"
 
-# Batch google: Gemini through the Antigravity CLI (agy), on the Google AI Pro plan.
-# Ids depend on the account: check them with `agy models` first. The effort is
-# part of the id. Folder names follow the same rule, no dots:
-# gemini-3.8-flash-high -> slug gemini-3-8-flash-high.
-# agy has no output cap, so max_output_tokens does not apply to these runs.
+# Gemini through the Antigravity CLI (agy), on the Google AI Pro plan.
+# The effort is part of the id (from `agy models`). Batches go by effort, so
+# each one compares the three Gemini 4 models at the same level; medium and
+# xhigh can be added later if low and high turn out to differ. Folder names
+# follow the same rule, no dots. agy has no output cap, so max_output_tokens
+# does not apply to these runs. Not listed on purpose: the Orchestrator
+# models (they hand work to sub-agents) and the Claude models agy offers
+# (those run through claude above).
+
+# Batch g-low: Gemini 4 at Low effort
+[[run]]
+runner = "agy"
+vendor = "google"
+model = "gemini-4-hydrogen-low"
+slug = "gemini-4-hydrogen-low"
+name = "Gemini 4 Hydrogen (Low)"
+batch = "g-low"
+
+[[run]]
+runner = "agy"
+vendor = "google"
+model = "gemini-4-neon-low"
+slug = "gemini-4-neon-low"
+name = "Gemini 4 Neon (Low)"
+batch = "g-low"
+
+[[run]]
+runner = "agy"
+vendor = "google"
+model = "gemini-4-carbon-low"
+slug = "gemini-4-carbon-low"
+name = "Gemini 4 Carbon (Low)"
+batch = "g-low"
+
+
+# Batch g-high: Gemini 4 at High effort
 [[run]]
 runner = "agy"
 vendor = "google"
 model = "gemini-4-hydrogen-high"
 slug = "gemini-4-hydrogen-high"
-name = "Gemini 4 Hydrogen (high)"
-batch = "google"
+name = "Gemini 4 Hydrogen (High)"
+batch = "g-high"
+
+[[run]]
+runner = "agy"
+vendor = "google"
+model = "gemini-4-neon-high"
+slug = "gemini-4-neon-high"
+name = "Gemini 4 Neon (High)"
+batch = "g-high"
+
+[[run]]
+runner = "agy"
+vendor = "google"
+model = "gemini-4-carbon-high"
+slug = "gemini-4-carbon-high"
+name = "Gemini 4 Carbon (High)"
+batch = "g-high"
