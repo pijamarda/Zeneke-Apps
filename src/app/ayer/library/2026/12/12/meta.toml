@@ -1,0 +1,46 @@
+title = "Return to Barcelona, Six Goals, Midnight on Capitol Hill & Grief in Serbia"
+generated_at = "2026-12-14T11:33:32Z"
+image_model = "Nano Banana 3"
+agent_model = "Antigravity"
+image_aspect_ratio = "16:9"
+duration_seconds = 76
+cost_usd_estimated = 0.06
+tokens_estimated = 9000
+image_prompt = """
+A richly detailed editorial magazine cover illustration in a painterly gouache and ink style (evoking The New Yorker and classic illustrated broadsheets), weaving five news stories from December 12, 2026 into one cohesive twilight-to-night panoramic composition, with NO text, NO words, NO numbers, NO letters, and NO watermarks anywhere in the image. Sweeping across the entire upper sky, towering luminous amber, rose, and teal dust pillars of the Carina Nebula shimmer with millions of pinpoint stars. In the central foreground, a lively Barcelona stone plaza with Catalan modernist archways and palm trees shows a small commercial airliner descending in the dusk sky above an open vintage leather suitcase resting on the cobblestones beside a cheering crowd waving red-and-gold striped banners. On the left mid-ground, the illuminated white dome of the U.S. Capitol glows warmly against the twilight beneath a floating golden antique pocket watch whose hands sit just moments before midnight, keeping the building lit. Near the lower left promenade beside a sunlit stadium glow, six classic soccer balls trail sweeping arcs of deep blue and garnet ribbons into a glowing football goal net. On the distant misty right horizon across a calm river, a solemn, non-graphic tribute to a factory tragedy shows a soft plume of pale grey smoke rising far behind distant industrial silhouettes while quiet rows of warm white memorial candles glow gently along the near riverbank. Rich twilight indigos, warm Mediterranean golds, crisp ink linework, balanced wide 16:9 editorial layout.
+"""
+
+[[story]]
+headline = "Carles Puigdemont returns to Spain after nine years in exile"
+summary = "Former Catalan president Carles Puigdemont flew from Brussels to Barcelona on December 12 after Spain's Supreme Court dismissed his procés case under the amnesty law, addressing cheering crowds of supporters outside the Catalan Parliament."
+visual = "In the central Barcelona plaza beneath a descending airliner, an open vintage leather suitcase rests on the cobblestones beside crowds waving red-and-gold striped banners."
+source_name = "The Guardian"
+source_url = "https://www.theguardian.com/world/2026/dec/12/catalan-separatist-leader-carles-puigdemont-returns-to-spain-after-nine-years-in-exile"
+
+[[story]]
+headline = "Barcelona routs Málaga 6–0 for a 10th straight win in La Liga"
+summary = "Fermín López and Gabriel Jesus scored twice each as Hansi Flick's Barcelona hammered Málaga 6–0 at La Rosaleda on December 12, moving 11 points clear at the top of the Spanish league."
+visual = "In the lower left beside a glowing stadium, six soccer balls arc on deep blue and garnet ribbons straight into a football goal net."
+source_name = "The Hindu / AP"
+source_url = "https://www.thehindu.com/sport/football/la-liga-leaders-barcelona-hit-malaga-for-six/article71808904.ece"
+
+[[story]]
+headline = "Deadly explosions rip through Serbian explosives factory in Barič"
+summary = "A series of powerful blasts tore through the Prva Iskra industrial plant in Barič near Belgrade on December 12, killing at least 11 people (with the toll later rising to 14), injuring more than 1,700, and forcing local evacuations."
+visual = "Across the river on the distant right horizon, pale grey smoke rises behind industrial chimneys while quiet rows of memorial candles glow along the stone riverbank."
+source_name = "Al Jazeera"
+source_url = "https://www.aljazeera.com/news/2026/12/12/serbia-factory-blast-what-we-know-about-the-disaster-and-its-implications"
+
+[[story]]
+headline = "U.S. Senate passes stopgap bill hours before midnight to avert shutdown"
+summary = "Lawmakers in the U.S. Senate passed temporary funding legislation just hours before Saturday's midnight deadline, keeping federal agencies open amid deep divisions over war spending."
+visual = "On the left mid-ground, the illuminated dome of the U.S. Capitol sits beneath a golden pocket watch whose hands rest just moments before midnight."
+source_name = "The Hindu"
+source_url = "https://www.thehindu.com/news/international/us-government-shutdown-december-12-2026-reason-behind-it-past-impasses/article71798967.ece"
+
+[[story]]
+headline = "NASA's Roman Telescope unveils billion-pixel Carina Nebula starfield"
+summary = "NASA released a sweeping billion-pixel Roman Space Telescope view capturing two million stars and towering dusty pillars inside the Carina Nebula complex."
+visual = "Stretching across the entire upper sky, glowing amber, rose, and teal cosmic dust pillars of the Carina Nebula shimmer with dense pinpoint stars."
+source_name = "ScienceDaily / NASA"
+source_url = "https://www.sciencedaily.com/releases/2026/12/261212012807.htm"
