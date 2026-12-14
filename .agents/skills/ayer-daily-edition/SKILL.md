@@ -51,19 +51,25 @@ write `image.webp` (or `image.png`) and `meta.toml` under
    python3 -c "import time; print(int(time.time()))"
    ```
 
-4. **Research yesterday's 3–5 biggest global news stories (in English)**:
+4. **Research yesterday's 3–5 biggest global and Spanish news stories**:
 
    - Run live web searches (`google_search`) targeting `<Month> <Day>, <Year>`
      across major world events, science/space, technology/AI, culture/cinema,
      economy/markets, and major sports/milestones.
+   - Also run a dedicated search for **Spain's top headlines** on that date
+     (searching in Spanish and/or English across reputable outlets such as
+     `EFE`, `El País`, `RTVE`, `El Mundo`, `La Vanguardia`, or `Reuters Spain`).
    - Select **3 to 5 genuinely significant, verified stories** that occurred or
-     broke on the target event date.
+     broke on the target event date, including **at least 1 notable Spain
+     story** whenever a significant Spanish event took place that day.
+   - Write every story's fields and the illustration prompt **in English**
+     (Spanish source URLs are fine when the story comes from a Spanish outlet).
    - For each story, record:
      - `headline` (concise English headline)
      - `summary` (1–3 crisp sentences in English)
      - `visual` (one sentence describing *where* and *how* the story appears in
        the illustration)
-     - `source_name` (publication name, e.g. `Reuters`, `BBC`, `AP News`)
+     - `source_name` (publication name, e.g. `Reuters`, `BBC`, `El País`, `RTVE`)
      - `source_url` (a real, verified `https://` URL from search results)
 
 5. **Compose the multi-story prompt and generate the illustration**:
