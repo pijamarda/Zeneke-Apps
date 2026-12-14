@@ -308,7 +308,12 @@ def claude_invocation(run, executable, prompt):
 # its permission mode (only edits inside the workspace are approved; anything
 # else is refused without asking in print mode) and on a stricter audit.
 
-AGY_FILE_TOOLS = ('view_file', 'write_to_file', 'replace_file_content', 'multi_replace_file_content')
+# list_dir is allowed too (inside the folder only): agy agents like to look first.
+AGY_FILE_TOOLS = ('view_file', 'write_to_file', 'replace_file_content', 'multi_replace_file_content', 'list_dir')
+# In print mode a refused command ends the agent's turn, so say up front that
+# there is nothing to look at and no shell (claude simply has no such tool).
+AGY_INSTRUCTION = ('The current folder is empty. Shell commands are not available: any command is '
+                   'refused and ends your turn. Use your file tools to write index.html.')
 AGY_PATH_KEY_RE = re.compile(r'path|file|dir', re.IGNORECASE)
 # Only an id this specific may widen the audit to a folder under ~/.gemini.
 CONVERSATION_ID_RE = re.compile(r'[A-Za-z0-9][A-Za-z0-9_-]{15,}')
@@ -318,7 +323,7 @@ def agy_command(run, executable, prompt):
     """Argument list, extra environment and stdin for one agy run (no shell)."""
     argv = [
         executable,
-        '-p', f'{prompt.rstrip()}\n\n{SAVE_INSTRUCTION}\n',
+        '-p', f'{prompt.rstrip()}\n\n{SAVE_INSTRUCTION} {AGY_INSTRUCTION}\n',
         '--model', run.model,
         '--mode', 'accept-edits',
         '--sandbox',

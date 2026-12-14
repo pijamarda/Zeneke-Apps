@@ -100,7 +100,7 @@ A `[[run]]` with `runner = "agy"` and `vendor = "google"` runs `agy -p` instead 
 
 - It can't turn tools off or skip your own setup. The run uses `--mode accept-edits` and `--sandbox`: only edits inside the temp folder are approved, and everything else (commands, web, MCP, files outside) is refused without asking. Before the first `agy` run the command warns if `~/.gemini/GEMINI.md`, MCP servers in `~/.gemini/config/mcp_config.json`, or skills in `~/.agents/skills` exist, since they may be loaded. Keep them empty for benchmark runs.
 - The audit is stricter: any tool other than reading, writing or editing a file, and any action `agy` refused, makes the run contaminated. Files `agy` keeps for the run itself under `~/.gemini` (in a folder named after the run's conversation) are allowed.
-- The prompt is sent as the `-p` argument with the "save as index.html" line appended, since `agy` has no system prompt option.
+- The prompt is sent as the `-p` argument with the "save as index.html" line appended, since `agy` has no system prompt option. For `agy` that line also says the folder is empty and commands are refused: in print mode a refused command ends the agent's turn, and Gemini's first move is often an `ls`. Listing the temp folder is allowed.
 - `meta.toml` gets `api_seconds` (time of the model's response steps), `output_tokens`, `thinking_tokens` (reported apart, unlike Claude where thinking is part of the output tokens) and `turns`. `agy` reports no cost or served model, and has no output cap, so `cost_usd`, `served_model` and `max_output_tokens` are left out.
 - No `agy` error is known to mean "output limit", so any runner error stops the batch.
 
