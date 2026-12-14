@@ -4,7 +4,8 @@
     python manage.py run_game_models arkanoid --batch b1
     python manage.py run_game_models arkanoid --only opus-5.5 --force
 
-Runs on the owner's machine, with the runner CLI (claude) installed and signed in.
+Runs on the owner's machine, with the runner CLIs it uses (claude, agy) installed
+and signed in.
 See games/library/README.md.
 """
 import os
@@ -33,9 +34,11 @@ class Command(BaseCommand):
                             help='show the selected runs and stop')
         parser.add_argument('--claude-bin', default=os.environ.get('GAMES_CLAUDE_BIN', 'claude'),
                             help='claude executable (default: claude, or $GAMES_CLAUDE_BIN)')
+        parser.add_argument('--agy-bin', default=os.environ.get('GAMES_AGY_BIN', 'agy'),
+                            help='Antigravity CLI executable (default: agy, or $GAMES_AGY_BIN)')
         parser.add_argument('--logs-dir', default=str(LOGS_DIR), help='where run logs go')
 
-    def handle(self, *args, game, batch, only, force, list, claude_bin, logs_dir, **options):
+    def handle(self, *args, game, batch, only, force, list, claude_bin, agy_bin, logs_dir, **options):
         game_dir, prompt, prompt_version = self.load_game(game)
         try:
             runs = runner.select_runs(runner.load_runs(game_dir), batch=batch, only=only)
@@ -58,7 +61,7 @@ class Command(BaseCommand):
                 self.stdout.write(f'{run.label:30} {run.model:28} {run.batch or "-":6} {state}')
             return
 
-        executables = {'claude': claude_bin}
+        executables = {'claude': claude_bin, 'agy': agy_bin}
         versions = {}
         repo_root = Path(settings.BASE_DIR).resolve().parent.parent
         outcomes, stopped = [], False
@@ -73,6 +76,9 @@ class Command(BaseCommand):
             executable = executables[run.runner]
             if run.runner not in versions:
                 versions[run.runner] = runner.RUNNERS[run.runner]['version'](executable)
+                preflight = runner.RUNNERS[run.runner]['preflight']
+                for warning in preflight() if preflight else []:
+                    self.stdout.write(self.style.WARNING(f'warning: {warning}'))
             self.stdout.write(f'Running {run.label} ({run.model})...')
             try:
                 outcome = runner.execute(

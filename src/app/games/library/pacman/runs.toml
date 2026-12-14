@@ -99,3 +99,16 @@ model = "claude-fable-5-2"
 slug = "claude-fable-5-2"
 name = "Fable 5.2"
 batch = "fable"
+
+# Batch google: Gemini through the Antigravity CLI (agy), on the Google AI Pro plan.
+# Ids depend on the account: check them with `agy models` first. The effort is
+# part of the id. Folder names follow the same rule, no dots:
+# gemini-3.8-flash-high -> slug gemini-3-8-flash-high.
+# agy has no output cap, so max_output_tokens does not apply to these runs.
+[[run]]
+runner = "agy"
+vendor = "google"
+model = "gemini-4-hydrogen-high"
+slug = "gemini-4-hydrogen-high"
+name = "Gemini 4 Hydrogen (high)"
+batch = "google"

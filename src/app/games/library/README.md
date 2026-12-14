@@ -49,13 +49,13 @@ Folder names may only use lowercase letters, digits, dots and hyphens, and must 
 
 ## Generate results with the command
 
-Instead of pasting the prompt by hand, `run_game_models` can run it against a list of models and save each result in the layout above. It runs on your own machine, with [Claude Code](https://code.claude.com) installed and signed in (your subscription is used, no API key needed).
+Instead of pasting the prompt by hand, `run_game_models` can run it against a list of models and save each result in the layout above. It runs on your own machine, with the CLI of each model's runner installed and signed in (your subscription is used, no API key needed): [Claude Code](https://code.claude.com) (`claude`) for Anthropic models, and the [Antigravity CLI](https://antigravity.google/docs/cli/reference/) (`agy`, Google AI Pro) for Gemini models.
 
 Each game lists its own models in `<game>/runs.toml`, next to `prompt.md`, and groups them into its own batches. In `pacman`, for example, `b1` is Haiku, `b2` Sonnet, `b3` Opus 4.x, `b4` Opus 5.x, and `fable` holds the models that use usage credits on top of the plan. `[defaults]` applies to every run, and a `[[run]]` can override any of it:
 
 ```toml
 [defaults]
-runner = "claude"          # only "claude" for now
+runner = "claude"          # "claude" or "agy"
 vendor = "anthropic"       # results go to <game>/<vendor>/<slug>/
 max_output_tokens = 64000  # output cap per response, the same for every run
 timeout_minutes = 45       # longer runs are stopped and recorded as broken
@@ -75,6 +75,7 @@ uv run --project .. python manage.py run_game_models pacman --list --batch b1
 uv run --project .. python manage.py run_game_models pacman --batch b1
 uv run --project .. python manage.py run_game_models arkanoid --only claude-opus-5-5 --only claude-sonnet-5-5
 uv run --project .. python manage.py run_game_models arkanoid --only claude-opus-5-5 --force
+uv run --project .. python manage.py run_game_models arkanoid --batch google
 ```
 
 - `--list` shows what would run and stops.
@@ -90,6 +91,18 @@ What each run does:
 2. The agent can only Read, Write and Edit files inside that folder (`--restricted`). It has no shell, search, web or MCP tools, and your settings, `CLAUDE.md` files, memory, plugins and skills are not loaded.
 3. Afterwards, every tool call in the run's log is checked. If the agent tried to touch any path outside its folder, even if it was refused, the run is reported as **contaminated**, nothing is saved, and its folder is kept for you to look at.
 4. Otherwise it copies `index.html` into `<game>/<vendor>/<slug>/` and writes `meta.toml` with the run's measurements: `api_seconds`, `output_tokens`, `turns`, `cost_usd`, the requested and served model, the Claude Code version and the limits used. If the agent replied with the HTML instead of writing the file, the HTML is taken from the reply and `delivery = "reply"` is recorded.
+
+### Gemini runs (agy)
+
+A `[[run]]` with `runner = "agy"` and `vendor = "google"` runs `agy -p` instead (see the `google` batch in each `runs.toml`). Check the model ids with `agy models` first: they include the effort (`gemini-4-hydrogen-high`) and depend on the account. Use `--agy-bin` or `GAMES_AGY_BIN` if `agy` is not on your `PATH`.
+
+`agy` can't be isolated as tightly as Claude Code, so it differs in a few ways:
+
+- It can't turn tools off or skip your own setup. The run uses `--mode accept-edits` and `--sandbox`: only edits inside the temp folder are approved, and everything else (commands, web, MCP, files outside) is refused without asking. Before the first `agy` run the command warns if `~/.gemini/GEMINI.md`, MCP servers in `~/.gemini/config/mcp_config.json`, or skills in `~/.agents/skills` exist, since they may be loaded. Keep them empty for benchmark runs.
+- The audit is stricter: any tool other than reading, writing or editing a file, and any action `agy` refused, makes the run contaminated. Files `agy` keeps for the run itself under `~/.gemini` (in a folder named after the run's conversation) are allowed.
+- The prompt is sent as the `-p` argument with the "save as index.html" line appended, since `agy` has no system prompt option.
+- `meta.toml` gets `api_seconds` (time of the model's response steps), `output_tokens`, `thinking_tokens` (reported apart, unlike Claude where thinking is part of the output tokens) and `turns`. `agy` reports no cost or served model, and has no output cap, so `cost_usd`, `served_model` and `max_output_tokens` are left out.
+- No `agy` error is known to mean "output limit", so any runner error stops the batch.
 
 Each run's full log goes to `src/app/games/run-logs/<game>/`, which git ignores.
 

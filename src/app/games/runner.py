@@ -5,6 +5,9 @@ Each run happens in an empty temp folder outside the repository, with an agent
 that may only read, write and edit files there. After the run, its log is
 audited; a run that touched anything outside its folder is never saved.
 
+Two runners are supported: claude (Claude Code) and agy (Antigravity CLI,
+for Gemini models). See RUNNERS at the end of the runner sections.
+
 Config: <game>/runs.toml next to prompt.md:
 
     [defaults]
@@ -188,6 +191,8 @@ class RunLog:
     tool_calls: list = field(default_factory=list)
     final_text: str = ''
     result: dict | None = None
+    denied: list = field(default_factory=list)   # actions the runner refused (agy)
+    notes_dirs: tuple = ()                       # runner folders this run may use (agy)
 
     @property
     def is_error(self):
@@ -280,7 +285,7 @@ def parse_claude_log(lines):
     return log
 
 
-def claude_version(executable):
+def cli_version(executable):
     try:
         done = subprocess.run([executable, '--version'], capture_output=True, text=True, timeout=60)
     except (OSError, subprocess.SubprocessError):
@@ -288,12 +293,183 @@ def claude_version(executable):
     return done.stdout.strip() or None
 
 
+claude_version = cli_version  # used by evaluate_game_results
+
+
+def claude_invocation(run, executable, prompt):
+    argv, env = claude_command(run, executable)
+    return argv, env, prompt
+
+
+# ---------------------------------------------------------------------------
+# agy (Antigravity CLI) runner
+# ---------------------------------------------------------------------------
+# agy cannot drop tools or skip the owner's settings, so isolation relies on
+# its permission mode (only edits inside the workspace are approved; anything
+# else is refused without asking in print mode) and on a stricter audit.
+
+AGY_FILE_TOOLS = ('view_file', 'write_to_file', 'replace_file_content', 'multi_replace_file_content')
+AGY_PATH_KEY_RE = re.compile(r'path|file|dir', re.IGNORECASE)
+# Only an id this specific may widen the audit to a folder under ~/.gemini.
+CONVERSATION_ID_RE = re.compile(r'[A-Za-z0-9][A-Za-z0-9_-]{15,}')
+
+
+def agy_command(run, executable, prompt):
+    """Argument list, extra environment and stdin for one agy run (no shell)."""
+    argv = [
+        executable,
+        '-p', f'{prompt.rstrip()}\n\n{SAVE_INSTRUCTION}\n',
+        '--model', run.model,
+        '--mode', 'accept-edits',
+        '--sandbox',
+        '--disable-slash-commands',
+        '--output-format', 'stream-json',
+    ]
+    return argv, {}, ''
+
+
+@dataclass
+class AgyRunLog(RunLog):
+    conversation_id: str | None = None
+    response_seconds: float = 0.0
+    response_steps: int = 0
+
+    @property
+    def is_error(self):
+        return self.result is None or self.result.get('status') != 'SUCCESS'
+
+    @property
+    def error_text(self):
+        if self.result is None:
+            return 'the runner ended without a result'
+        return str(self.result.get('error') or self.result.get('status') or 'error')
+
+    def stats(self):
+        r = self.result or {}
+        usage = r.get('usage') or {}
+        if self.response_steps:
+            seconds = self.response_seconds
+        else:
+            seconds = r.get('duration_seconds')
+        return {
+            'api_seconds': round(seconds) if isinstance(seconds, (int, float)) else None,
+            'output_tokens': usage.get('output_tokens'),
+            'thinking_tokens': usage.get('thinking_tokens'),
+            'turns': r.get('num_turns'),
+            'cost_usd': None,
+            'served_model': None,  # agy only echoes the requested model
+        }
+
+    def served_model(self):
+        return None
+
+
+def parse_agy_log(lines):
+    """Read agy stream-json lines into an AgyRunLog. Unparseable lines are skipped."""
+    log = AgyRunLog()
+    tools_by_step = {}
+    for line in lines:
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            event = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if not isinstance(event, dict):
+            continue
+        kind = event.get('event')
+        payload = event.get(kind) if isinstance(event.get(kind), dict) else event
+        if not log.conversation_id:
+            cid = event.get('conversation_id') or payload.get('conversation_id')
+            log.conversation_id = cid if isinstance(cid, str) and CONVERSATION_ID_RE.fullmatch(cid) else None
+        if kind == 'init' and log.init is None:
+            log.init = payload
+        elif kind == 'step_update':
+            step_type = payload.get('step_type')
+            if step_type == 'tool':
+                info = payload.get('tool_info') if isinstance(payload.get('tool_info'), dict) else {}
+                params = info.get('parameters')
+                call = ToolCall(str(info.get('name') or payload.get('tool_name')),
+                                params if isinstance(params, dict) else {})
+                key = payload.get('step_index')
+                if key is None:
+                    log.tool_calls.append(call)
+                elif key in tools_by_step:
+                    # A later update of the same step: keep the fullest view of it.
+                    if call.input or not tools_by_step[key].input:
+                        tools_by_step[key].name, tools_by_step[key].input = call.name, call.input
+                else:
+                    tools_by_step[key] = call
+                    log.tool_calls.append(call)
+            elif step_type == 'agent_response' and payload.get('state') == 'DONE':
+                seconds = payload.get('duration_seconds')
+                if isinstance(seconds, (int, float)):
+                    log.response_seconds += seconds
+                    log.response_steps += 1
+        elif kind == 'result':
+            log.result = payload
+            log.final_text = payload.get('response') if isinstance(payload.get('response'), str) else ''
+            denied = payload.get('denied_actions') or []
+            log.denied = [d for d in denied] if isinstance(denied, list) else [denied]
+    if log.conversation_id:
+        log.notes_dirs = (log.conversation_id,)
+    return log
+
+
+def agy_paths(tool_input):
+    """Every string parameter whose name mentions a path, file or folder."""
+    for key, value in tool_input.items():
+        if not AGY_PATH_KEY_RE.search(str(key)):
+            continue
+        if isinstance(value, str):
+            yield value
+        elif isinstance(value, list):
+            yield from (v for v in value if isinstance(v, str))
+
+
+def agy_preflight(home=None):
+    """Owner configuration that agy may load into a run and cannot be turned off."""
+    home = Path(home or Path.home())
+    warnings = []
+    rules = home / '.gemini' / 'GEMINI.md'
+    if rules.is_file() and rules.stat().st_size:
+        warnings.append(f'{rules} exists: agy may load these global rules into the run')
+    mcp = home / '.gemini' / 'config' / 'mcp_config.json'
+    try:
+        servers = (json.loads(mcp.read_text(encoding='utf-8')) or {}).get('mcpServers') if mcp.is_file() else None
+    except (OSError, ValueError, AttributeError):
+        servers = True
+    if servers:
+        warnings.append(f'{mcp} lists MCP servers: agy may offer them to the run (a call to one is rejected)')
+    skills = home / '.agents' / 'skills'
+    if skills.is_dir() and any(skills.iterdir()):
+        warnings.append(f'{skills} is not empty: agy may load these skills into the run')
+    return warnings
+
+
 RUNNERS = {
     'claude': {
-        'command': claude_command,
+        'invocation': claude_invocation,
         'parse': parse_claude_log,
-        'version': claude_version,
+        'version': cli_version,
         'default_executable': 'claude',
+        'allowed_tools': ALLOWED_TOOLS,
+        'paths': None,
+        'check_init_tools': True,
+        'output_cap': True,
+        'preflight': None,
+    },
+    'agy': {
+        'invocation': agy_command,
+        'parse': parse_agy_log,
+        'version': cli_version,
+        'default_executable': 'agy',
+        'allowed_tools': AGY_FILE_TOOLS,
+        'paths': agy_paths,
+        'check_init_tools': False,
+        'output_cap': False,
+        'preflight': agy_preflight,
     },
 }
 
@@ -311,18 +487,33 @@ def _paths_in(tool_input):
             yield from (v for v in value if isinstance(v, str))
 
 
-def path_inside(workdir, value):
-    """True when value, resolved against workdir (with .. and symlinks), stays inside it."""
+def path_inside(workdir, value, notes_dirs=()):
+    """True when value, resolved against workdir (with .. and symlinks), stays inside it.
+
+    notes_dirs: folder names (agy's conversation id) that mark the runner's own
+    per-run folder under ~/.gemini; a path inside one of those also counts.
+    """
     root = Path(workdir).resolve()
     try:
         candidate = (root / Path(value).expanduser()).resolve()
     except (OSError, RuntimeError, ValueError):
         return False
-    return candidate == root or candidate.is_relative_to(root)
+    if candidate == root or candidate.is_relative_to(root):
+        return True
+    if notes_dirs:
+        try:
+            gemini = (Path.home() / '.gemini').resolve()
+        except (OSError, RuntimeError):
+            return False
+        if candidate.is_relative_to(gemini):
+            parts = candidate.relative_to(gemini).parts
+            return any(name in parts for name in notes_dirs)
+    return False
 
 
-def audit(run_log, workdir, allowed_tools=ALLOWED_TOOLS):
+def audit(run_log, workdir, allowed_tools=ALLOWED_TOOLS, *, paths=None, check_init_tools=True):
     """Problems that make a run contaminated; an empty list means clean."""
+    paths = paths or _paths_in
     problems = []
     init = run_log.init
     if init is None:
@@ -332,7 +523,7 @@ def audit(run_log, workdir, allowed_tools=ALLOWED_TOOLS):
         if run_log.tool_calls:
             problems.append('no init event: cannot tell which tools were loaded')
     else:
-        extra_tools = sorted(set(init.get('tools') or []) - set(allowed_tools))
+        extra_tools = sorted(set(init.get('tools') or []) - set(allowed_tools)) if check_init_tools else []
         if extra_tools:
             problems.append(f'extra tools were loaded: {", ".join(map(str, extra_tools))}')
         servers = init.get('mcp_servers') or []
@@ -343,12 +534,16 @@ def audit(run_log, workdir, allowed_tools=ALLOWED_TOOLS):
         if call.name not in allowed_tools:
             problems.append(f'used tool {call.name}')
             continue
-        paths = list(_paths_in(call.input))
-        if not paths:
+        call_paths = list(paths(call.input))
+        if not call_paths:
             problems.append(f'{call.name} call without a path')
-        for value in paths:
-            if not path_inside(workdir, value):
+        for value in call_paths:
+            if not path_inside(workdir, value, run_log.notes_dirs):
                 problems.append(f'{call.name} outside its folder: {value}')
+    for action in run_log.denied:
+        if isinstance(action, dict):
+            action = action.get('display_name') or action.get('action') or json.dumps(action)
+        problems.append(f'the runner refused an action: {action}')
     return problems
 
 
@@ -567,8 +762,9 @@ def run_fields(run, stats, *, prompt_version, runner_version, today=None):
         'api_seconds': stats.get('api_seconds'),
         'output_tokens': stats.get('output_tokens'),
         'turns': stats.get('turns'),
+        'thinking_tokens': stats.get('thinking_tokens'),
         'cost_usd': stats.get('cost_usd'),
-        'max_output_tokens': run.max_output_tokens,
+        'max_output_tokens': run.max_output_tokens if RUNNERS[run.runner]['output_cap'] else None,
         'timeout_minutes': run.timeout_minutes,
     }
 
@@ -577,12 +773,12 @@ def execute(run, *, game_dir, prompt, prompt_version, logs_dir, repo_root, execu
             runner_version=None, today=None):
     """Run one model; save its game, or record its failure if the model caused it."""
     runner = RUNNERS[run.runner]
-    argv, extra_env = runner['command'](run, executable)
+    argv, extra_env, stdin_text = runner['invocation'](run, executable, prompt)
     log_path = log_file_path(logs_dir, game_dir, f'{run.vendor}-{run.slug}')
     outcome = Outcome(run, FAILED, log_path=log_path)
 
     agent = run_agent(
-        argv, extra_env, prompt=prompt, timeout_seconds=run.timeout_minutes * 60,
+        argv, extra_env, prompt=stdin_text, timeout_seconds=run.timeout_minutes * 60,
         log_path=log_path, repo_root=repo_root, parse=runner['parse'],
     )
     if agent.start_error:
@@ -619,7 +815,8 @@ def execute(run, *, game_dir, prompt, prompt_version, logs_dir, repo_root, execu
         return outcome
 
     # The audit comes first: a contaminated run is reported as such whatever else happened.
-    problems = audit(run_log, agent.workdir)
+    problems = audit(run_log, agent.workdir, runner['allowed_tools'],
+                     paths=runner['paths'], check_init_tools=runner['check_init_tools'])
     if problems:
         outcome.status = CONTAMINATED
         outcome.message = '; '.join(problems)
