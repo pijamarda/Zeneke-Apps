@@ -16,4 +16,6 @@
 
 ## 3. Verification on Fer's machine
 
-- [ ] 3.1 `agy models` to confirm slugs; `python manage.py run_game_models arkanoid --batch google` once; read the log under `src/app/games/run-logs/` and record findings here.
+- [x] 3.1 `agy models` to confirm slugs; `python manage.py run_game_models arkanoid --batch google` once; read the log under `src/app/games/run-logs/` and record findings here.
+
+  Done 2026-12-14 on Fer's machine: ids confirmed with `agy models`; findings (refused command ends the turn, real tool names `write_file`/`read_file`, conversation memory leak fixed with a per-run HOME) recorded in design.md. Fixed in PRs #32, #33, #35, #36.
