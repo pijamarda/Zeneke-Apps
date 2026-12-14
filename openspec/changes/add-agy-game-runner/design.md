@@ -28,3 +28,4 @@
 - `init` lists ~50 tools (browser, MCP, image, subagent...), `model` echoed, `cwd` the temp folder. Tool steps carry `tool_info.parameters` with `CommandLine` for `run_command`, as documented. `result` is nested under `result`; `denied_actions` entries are `{action, display_name}`.
 - The first action was `run_command ls -la <temp folder>`. It was soft-denied, and the run ended at once: status SUCCESS, empty response, 1 turn, 81 output tokens, no file. A refused action ends the turn in print mode.
 - Fix: the `agy` save line now also says the folder is empty and commands are refused, and `list_dir` inside the folder is allowed.
+- Second run (after the fix): no command attempt. It wrote `index.html` with `write_file` (`Path`) and read it back twice with `read_file` (`Path`, `StartLine`, `EndLine`), all inside the folder: a clean run, rejected only because those tool names were not on the list. Both names (plus `edit_file`) are now allowed.
