@@ -1,0 +1,197 @@
+# Written by evaluate_game_results. Values in meta.toml win over these in the gallery.
+evaluator_version = 1
+date = 2026-12-14
+prompt_version = 1
+judge_model = "claude-opus-5-5"
+judge_runner_version = "2.1.346 (Claude Code)"
+judge_cost_usd = 0.3876884
+judge_log = "/home/fgimenez/code/pijamarda-github/zeneke-apps/src/app/games/run-logs/arkanoid/judge-google-gemini-4-hydrogen-high-20261214-195615.jsonl"
+rules_total = 20
+rules_met = 20
+rules_unknown = 0
+outcome = "first-try"
+
+[[rule]]
+number = 1
+pass = true
+source = "static"
+evidence = "static.no_external: not found in the code"
+
+[[rule]]
+number = 2
+pass = true
+source = "static"
+evidence = "static.no_storage: not found in the code"
+
+[[rule]]
+number = 3
+pass = true
+source = "judge"
+evidence = "The game uses its own name, 'PRISM BREAKER' (lines 6 and 1600), a neon prism style and its own level layouts (lines 183-235), as 01-start.png shows."
+
+[[rule]]
+number = 4
+pass = true
+source = "judge"
+evidence = "The canvas is 480x640 (lines 76-77). resizeCanvas (lines 278-293) scales it with min(availW/W, availH/H) to keep the aspect ratio and multiplies the backing store by devicePixelRatio for sharp output on high-DPI screens."
+
+[[rule]]
+number = 5
+pass = true
+source = "judge"
+evidence = "Arrows and A/D set the key flags (lines 698-703), mousemove moves the paddle to the cursor (lines 740-743), and touchstart/touchmove move it to the finger (lines 757-790). 03-moved.png shows the paddle has moved right."
+
+[[rule]]
+number = 6
+pass = true
+source = "judge"
+evidence = "Space and mousedown/tap call launchDockedBalls (lines 690-692, 745-751, 804-806). P/Escape toggles PAUSED (lines 713-721) and draws a 'Paused' overlay (line 1709), visible in 04-paused.png."
+
+[[rule]]
+number = 7
+pass = true
+source = "judge"
+evidence = "The bounce angle is relHit * 68° (lines 936-939): a center hit goes straight up and edge hits go steeply sideways but never flat. normalizeBallVelocity also enforces a minimum vertical speed (lines 832-838)."
+
+[[rule]]
+number = 8
+pass = true
+source = "judge"
+evidence = "Each hit on a breakable brick adds BALL_SPEED_INC=5, capped at BALL_MAX_SPEED=565 (lines 1003-1005, constants at lines 93-94)."
+
+[[rule]]
+number = 9
+pass = true
+source = "judge"
+evidence = "Movement is scaled by dt, clamped to 0.05 (lines 1797, 902-903). Each frame is split into substeps of at most 2.4 px (lines 97, 898-899), which is well under the 7 px ball radius, so the ball cannot pass through bricks or the paddle."
+
+[[rule]]
+number = 10
+pass = true
+source = "judge"
+evidence = "Four levels are defined as arrays of strings (lines 183-235) and loadLevel builds the bricks by parsing them (lines 475-493)."
+
+[[rule]]
+number = 11
+pass = true
+source = "judge"
+evidence = "There are normal bricks, tough 'T' bricks with hp 2 that draw crack lines once at 1 hp (lines 1255-1268), and unbreakable 'X' bricks that countRemainingBreakable leaves out (lines 512-518)."
+
+[[rule]]
+number = 12
+pass = true
+source = "judge"
+evidence = "When no breakable bricks remain, the next level loads with a 'Level N' banner (lines 1145-1148, 1692; the banner appears in 02-started.png). After the last level the state becomes WIN and shows 'VICTORY!' (lines 1151, 1726)."
+
+[[rule]]
+number = 13
+pass = true
+source = "judge"
+evidence = "Broken bricks have a chance to drop a capsule (lines 571-596) that activates when it touches the paddle (lines 1109-1117). Wide (green W), Multi (orange M, up to 3 balls) and Slow (blue S) are implemented in lines 240-269 and 598-636."
+
+[[rule]]
+number = 14
+pass = true
+source = "judge"
+evidence = "The HUD draws a timer pill for Wide and Slow with a progress bar and the remaining seconds (lines 1497-1557)."
+
+[[rule]]
+number = 15
+pass = true
+source = "judge"
+evidence = "Lives start at 3 (line 114). Losing every ball costs a life (lines 1090-1100). At 0 lives the game shows 'Game Over' with the final score and 'SPACE OR CLICK TO RESTART' (lines 1726-1750)."
+
+[[rule]]
+number = 16
+pass = true
+source = "judge"
+evidence = "Score and lives are always drawn in the HUD (lines 1441-1482; visible in every screenshot). Points differ by brick type: 50/75/100/125 for normal bricks and 40+200 for tough ones (lines 128-172)."
+
+[[rule]]
+number = 17
+pass = true
+source = "judge"
+evidence = "01-start.png shows the 'PRISM BREAKER' title, a CONTROLS card, the capsule legend and a start prompt (lines 1583-1669)."
+
+[[rule]]
+number = 18
+pass = true
+source = "judge"
+evidence = "The AudioContext is created only in sound.ensure(), which is called from input handlers (lines 305-315, 696, 678). There are paddle, brick, power-up and life-lost tones (lines 340-373), and M mutes (lines 722-725)."
+
+[[rule]]
+number = 19
+pass = true
+source = "judge"
+evidence = "The game has particles when bricks break (lines 549-564, 878), screen shake (lines 566-569, 1758-1766) and a ball trail (lines 1076-1079, 1353-1362)."
+
+[[rule]]
+number = 20
+pass = true
+source = "judge"
+evidence = "A comment at the top lists the controls (lines 61-68), and the code is split into clearly commented sections."
+
+[[check]]
+id = "static.no_storage"
+status = "pass"
+evidence = "not found in the code"
+
+[[check]]
+id = "static.no_external"
+status = "pass"
+evidence = "not found in the code"
+
+[[check]]
+id = "static.web_audio"
+status = "pass"
+evidence = "line 307: const AudioCtx = window.AudioContext || window.webkitAudioContext;"
+
+[[check]]
+id = "static.canvas"
+status = "pass"
+evidence = "line 57: <canvas id=\"game-canvas\" aria-label=\"Prism Breaker brick-breaker game\"></canvas>"
+
+[[check]]
+id = "smoke.loads"
+status = "pass"
+evidence = "no uncaught errors or blocked requests"
+
+[[check]]
+id = "smoke.draws"
+status = "pass"
+evidence = "start screen shows 9+ colours"
+
+[[check]]
+id = "smoke.reacts"
+status = "pass"
+evidence = "the picture changed after start and arrow input"
+
+[[check]]
+id = "play.hook_shape"
+status = "fail"
+evidence = "window.gameState is not exposed"
+
+[[check]]
+id = "play.start_to_playing"
+status = "skip"
+evidence = "no window.gameState"
+
+[[check]]
+id = "play.pause"
+status = "skip"
+evidence = "no window.gameState"
+
+[[check]]
+id = "play.moves"
+status = "skip"
+evidence = "no window.gameState"
+
+[[check]]
+id = "play.eats_dots"
+status = "skip"
+evidence = "no window.gameState"
+
+[[check]]
+id = "play.enemies_leave_pen"
+status = "skip"
+evidence = "no window.gameState"

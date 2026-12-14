@@ -1,0 +1,1867 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>ASTRO CHOMP: Neon Labyrinth</title>
+<!--
+  ASTRO CHOMP: Neon Labyrinth
+  Controls:
+  - Arrow Keys / WASD : Steer Rover
+  - Swipe (Touch)     : Steer Rover
+  - Enter / Space     : Start / Restart Game
+  - P / Escape        : Pause / Resume
+  - M                 : Mute / Unmute Sound Effects
+-->
+<style>
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  html, body {
+    width: 100%;
+    height: 100%;
+    background-color: #070812;
+    color: #e6f2ff;
+    font-family: "Trebuchet MS", "Segoe UI", system-ui, sans-serif;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    touch-action: none;
+  }
+  #game-wrap {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100vw;
+    height: 100vh;
+  }
+  canvas {
+    display: block;
+    background-color: #0b0e1e;
+    box-shadow: 0 0 36px rgba(0, 212, 255, 0.22), 0 0 4px rgba(0, 212, 255, 0.5);
+    border-radius: 6px;
+  }
+</style>
+</head>
+<body>
+<div id="game-wrap">
+  <canvas id="game" width="448" height="576"></canvas>
+</div>
+<script>
+(() => {
+  "use strict";
+
+  /*
+   * CONTROLS:
+   * - Move: Arrow Keys, WASD, or Touch Swipe
+   * - Start / Restart: Enter, Space, or Click/Tap on Start / Game Over screen
+   * - Pause / Resume: P or Escape
+   * - Mute / Unmute Audio: M
+   */
+
+  // =========================================================================
+  // CONSTANTS & CONFIGURATION
+  // =========================================================================
+  const COLS = 28;
+  const ROWS = 36;
+  const TILE = 16;
+  const LOGICAL_W = COLS * TILE; // 448
+  const LOGICAL_H = ROWS * TILE; // 576
+
+  // Original symmetric 28x36 maze layout:
+  // Rows 0..2: Top HUD area (' ')
+  // Rows 3..33: Playable Neon Labyrinth (31 rows)
+  // Rows 34..35: Bottom HUD area (' ')
+  // Legend:
+  //   '#' = Wall
+  //   '.' = Energy Orb (Small Dot)
+  //   'o' = Nova Core (Power Pellet)
+  //   '=' = Drone Bay Gate
+  //   '-' = Empty Corridor (no dot)
+  //   'T' = Warp Tunnel (slows enemies, wraps around)
+  //   'P' = Drone Pen interior
+  //   ' ' = Void / HUD space
+  const MAZE_DATA = [
+    "                            ", // 0
+    "                            ", // 1
+    "                            ", // 2
+    "############################", // 3
+    "#............##............#", // 4
+    "#.####.#####.##.#####.####.#", // 5
+    "#o#  #.#   #.##.#   #.#  #o#", // 6
+    "#.####.#####.##.#####.####.#", // 7
+    "#....#................#....#", // 8
+    "####.#.###.######.###.#.####", // 9
+    "#......#.#...##...#.#......#", // 10
+    "#.####.#.###.##.###.#.####.#", // 11
+    "#.#  #.......##.......#  #.#", // 12
+    "#.####.#####.##.#####.####.#", // 13
+    "#........#........#........#", // 14
+    "######.#.#.######.#.#.######", // 15
+    "     #.#.....--.....#.#     ", // 16
+    "######.#.###.##.###.#.######", // 17
+    "TTTTT........##........TTTTT", // 18 (Warp Tunnel Row!)
+    "######.#.#--------#.#.######", // 19 (Pen Exit Corridor!)
+    "     #.#.#-##==##-#.#.#     ", // 20 (Pen Gate at cols 13, 14)
+    "     #...#-#PPPP#-#...#     ", // 21 (Pen interior)
+    "######.#.#-#PPPP#-#.#.######", // 22
+    "#......#...######...#......#", // 23
+    "#.####.#####.##.#####.####.#", // 24
+    "#o..##.......--.......##..o#", // 25 (Hero Spawn at 13.5, 25)
+    "###.##.##.########.##.##.###", // 26
+    "#......##....##....##......#", // 27
+    "#.##########.##.##########.#", // 28
+    "#.#........#.##.#........#.#", // 29
+    "#.#.######.#.##.#.######.#.#", // 30
+    "#.#.#    #........#    #.#.#", // 31
+    "#...######.######.######...#", // 32
+    "############################", // 33
+    "                            ", // 34
+    "                            "  // 35
+  ];
+
+  // Validate left-right symmetry and dimensions at boot
+  for (let r = 0; r < ROWS; r++) {
+    if (MAZE_DATA[r].length !== COLS) {
+      throw new Error("Invalid maze row length at row " + r);
+    }
+    for (let c = 0; c < COLS / 2; c++) {
+      if (MAZE_DATA[r][c] !== MAZE_DATA[r][COLS - 1 - c]) {
+        throw new Error("Maze asymmetry at row " + r + ", col " + c);
+      }
+    }
+  }
+
+  const DIRS = {
+    up:    { dc: 0,  dr: -1, opp: "down",  angle: -Math.PI / 2 },
+    down:  { dc: 0,  dr:  1, opp: "up",    angle:  Math.PI / 2 },
+    left:  { dc: -1, dr:  0, opp: "right", angle:  Math.PI },
+    right: { dc: 1,  dr:  0, opp: "left",  angle:  0 },
+    none:  { dc: 0,  dr:  0, opp: "none",  angle:  0 }
+  };
+  const DIR_ORDER = ["up", "left", "down", "right"];
+
+  // Scatter corners for the 4 Drones
+  // 0: Volt (Crimson)  - Top-Right
+  // 1: Lumen (Mint)    - Top-Left
+  // 2: Vector (Cyan)   - Bottom-Right
+  // 3: Drift (Amber)   - Bottom-Left
+  const ENEMY_CONFIGS = [
+    { name: "VOLT",   role: "Direct Interceptor", color: "#ff3b5c", accent: "#ff99aa", cornerCol: 25, cornerRow: 2,  spawnCol: 13.5, spawnRow: 19, releaseDelay: 0.0 },
+    { name: "LUMEN",  role: "Forward Ambush",     color: "#2effa8", accent: "#b0ffe0", cornerCol: 2,  cornerRow: 2,  spawnCol: 13.5, spawnRow: 21, releaseDelay: 2.5 },
+    { name: "VECTOR", role: "Flank Triangulator", color: "#33d6ff", accent: "#b8f2ff", cornerCol: 25, cornerRow: 34, spawnCol: 12.2, spawnRow: 21.5, releaseDelay: 5.5 },
+    { name: "DRIFT",  role: "Shy Patrol",         color: "#ff9e2c", accent: "#ffd59e", cornerCol: 2,  cornerRow: 34, spawnCol: 14.8, spawnRow: 21.5, releaseDelay: 8.5 }
+  ];
+
+  // Scatter / Chase wave schedule (seconds)
+  const WAVE_SCHEDULE = [
+    { mode: "scatter", duration: 7 },
+    { mode: "chase",   duration: 20 },
+    { mode: "scatter", duration: 7 },
+    { mode: "chase",   duration: 20 },
+    { mode: "scatter", duration: 5 },
+    { mode: "chase",   duration: 20 },
+    { mode: "scatter", duration: 5 },
+    { mode: "chase",   duration: Infinity }
+  ];
+
+  const PEN_EXIT_COL = 13.5;
+  const PEN_EXIT_ROW = 19;
+  const PEN_HOME_COL = 13.5;
+  const PEN_HOME_ROW = 21.2;
+  const HERO_SPAWN_COL = 13.5;
+  const HERO_SPAWN_ROW = 25;
+  const BONUS_COL = 13.5;
+  const BONUS_ROW = 16;
+  const TUNNEL_ROW = 18;
+
+  // =========================================================================
+  // CANVAS & SCALING SETUP
+  // =========================================================================
+  const canvas = document.getElementById("game");
+  const ctx = canvas.getContext("2d");
+
+  function resizeCanvas() {
+    const dpr = Math.max(1, window.devicePixelRatio || 1);
+    const availW = window.innerWidth;
+    const availH = window.innerHeight;
+    const scale = Math.min(availW / LOGICAL_W, availH / LOGICAL_H);
+
+    const cssW = Math.max(1, Math.floor(LOGICAL_W * scale));
+    const cssH = Math.max(1, Math.floor(LOGICAL_H * scale));
+
+    canvas.style.width = cssW + "px";
+    canvas.style.height = cssH + "px";
+
+    const targetW = Math.round(cssW * dpr);
+    const targetH = Math.round(cssH * dpr);
+    if (canvas.width !== targetW || canvas.height !== targetH) {
+      canvas.width = targetW;
+      canvas.height = targetH;
+    }
+  }
+  window.addEventListener("resize", resizeCanvas);
+  resizeCanvas();
+
+  // =========================================================================
+  // WEB AUDIO SYNTHESIZER (Started strictly after first user input)
+  // =========================================================================
+  const Sound = {
+    ctx: null,
+    muted: false,
+    dotToggle: false,
+
+    unlock() {
+      if (!this.ctx) {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (AudioCtx) {
+          this.ctx = new AudioCtx();
+        }
+      }
+      if (this.ctx && this.ctx.state === "suspended") {
+        this.ctx.resume().catch(() => {});
+      }
+    },
+
+    toggleMute() {
+      this.muted = !this.muted;
+    },
+
+    tone(freqStart, freqEnd, duration, type = "sine", gainPeak = 0.12, delay = 0) {
+      if (this.muted || !this.ctx) return;
+      const now = this.ctx.currentTime + delay;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freqStart, now);
+      if (freqEnd !== freqStart) {
+        osc.frequency.exponentialRampToValueAtTime(Math.max(20, freqEnd), now + duration);
+      }
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.linearRampToValueAtTime(gainPeak, now + 0.01);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+      osc.connect(gain);
+      gain.connect(this.ctx.destination);
+      osc.start(now);
+      osc.stop(now + duration + 0.02);
+    },
+
+    playDot() {
+      this.dotToggle = !this.dotToggle;
+      if (this.dotToggle) {
+        this.tone(420, 560, 0.055, "triangle", 0.09);
+      } else {
+        this.tone(520, 390, 0.055, "triangle", 0.09);
+      }
+    },
+
+    playPower() {
+      this.tone(300, 760, 0.14, "sine", 0.14, 0);
+      this.tone(460, 980, 0.18, "triangle", 0.13, 0.09);
+    },
+
+    playEatEnemy() {
+      this.tone(240, 880, 0.12, "sawtooth", 0.13, 0);
+      this.tone(540, 1280, 0.16, "square", 0.11, 0.08);
+    },
+
+    playBonus() {
+      this.tone(523, 659, 0.09, "triangle", 0.12, 0);
+      this.tone(659, 784, 0.09, "triangle", 0.12, 0.08);
+      this.tone(784, 1046, 0.16, "sine", 0.13, 0.16);
+    },
+
+    playDeath() {
+      const steps = 6;
+      for (let i = 0; i < steps; i++) {
+        const f1 = 520 - i * 65;
+        const f2 = f1 - 90;
+        this.tone(f1, Math.max(55, f2), 0.11, "sawtooth", 0.12, i * 0.1);
+      }
+    },
+
+    playLevelClear() {
+      const notes = [440, 554, 659, 880];
+      notes.forEach((n, idx) => {
+        this.tone(n, n * 1.02, 0.13, "triangle", 0.12, idx * 0.11);
+      });
+    },
+
+    playStart() {
+      const notes = [330, 440, 554, 659];
+      notes.forEach((n, idx) => {
+        this.tone(n, n, 0.1, "sine", 0.11, idx * 0.08);
+      });
+    }
+  };
+
+  // =========================================================================
+  // MAZE & TILE HELPERS
+  // =========================================================================
+  let grid = [];
+  let totalDotsInMaze = 0;
+  let dotsLeft = 0;
+
+  function buildMazeGrid() {
+    grid = [];
+    totalDotsInMaze = 0;
+    for (let r = 0; r < ROWS; r++) {
+      const rowArr = [];
+      for (let c = 0; c < COLS; c++) {
+        const ch = MAZE_DATA[r][c];
+        rowArr.push(ch);
+        if (ch === "." || ch === "o") {
+          totalDotsInMaze++;
+        }
+      }
+      grid.push(rowArr);
+    }
+    dotsLeft = totalDotsInMaze;
+  }
+
+  function wrapCol(c) {
+    if (c < 0) return ((c % COLS) + COLS) % COLS;
+    if (c >= COLS) return c % COLS;
+    return c;
+  }
+
+  function getTile(col, row) {
+    if (row < 0 || row >= ROWS) return "#";
+    // On tunnel row, off-edge tiles are open tunnel
+    if (row === TUNNEL_ROW && (col < 0 || col >= COLS)) {
+      return "T";
+    }
+    if (col < 0 || col >= COLS) return "#";
+    return grid[row][col];
+  }
+
+  function isPassableForHero(col, row) {
+    const t = getTile(col, row);
+    return t !== "#" && t !== "=" && t !== "P" && t !== " ";
+  }
+
+  function isPassableForEnemy(col, row, allowGate) {
+    const t = getTile(col, row);
+    if (t === "#" || t === " ") return false;
+    if (t === "=" || t === "P") return !!allowGate;
+    return true;
+  }
+
+  function isTunnelTile(col, row) {
+    if (Math.round(row) !== TUNNEL_ROW) return false;
+    if (col < 5 || col >= COLS - 5) return true;
+    return getTile(Math.round(col), Math.round(row)) === "T";
+  }
+
+  // =========================================================================
+  // GAME STATE VARIABLES
+  // =========================================================================
+  let screen = "start"; // "start" | "playing" | "paused" | "dying" | "levelclear" | "gameover"
+  let score = 0;
+  let highScore = 0;
+  let lives = 3;
+  let level = 1;
+
+  let stateTimer = 0;       // Used for dying, levelclear, level banner
+  let levelBannerTimer = 0; // Shows "LEVEL N" briefly during start of level
+  let animClock = 0;
+
+  let waveIndex = 0;
+  let waveTimer = 0;
+  let globalScheduleMode = "scatter"; // "scatter" | "chase"
+
+  let frightTimer = 0;
+  let frightDuration = 7.0;
+  let ghostsEatenChain = 0;
+
+  let dotsEatenThisLevel = 0;
+  let bonusSpawnCount = 0;
+  let bonusItem = {
+    active: false,
+    timer: 0,
+    points: 300
+  };
+
+  let floatingPopups = []; // [{ x, y, text, color, timer }]
+
+  const hero = {
+    x: HERO_SPAWN_COL, // Continuous tile coordinates (integer = center of tile)
+    y: HERO_SPAWN_ROW,
+    dir: "left",
+    bufferedDir: "left",
+    moving: false,
+    mouthPhase: 0
+  };
+
+  const enemies = ENEMY_CONFIGS.map((cfg, index) => ({
+    index,
+    cfg,
+    x: cfg.spawnCol,
+    y: cfg.spawnRow,
+    dir: "up",
+    mode: "pen", // "pen" | "scatter" | "chase" | "frightened" | "eaten"
+    penTimer: cfg.releaseDelay,
+    leavingPen: false,
+    enteringPen: false,
+    reverseQueued: false,
+    lastDecisionTile: ""
+  }));
+
+  // Expose live game state hook immediately
+  window.gameState = {
+    screen: "start",
+    score: 0,
+    highScore: 0,
+    lives: 3,
+    level: 1,
+    dotsLeft: 0,
+    hero: { col: Math.round(HERO_SPAWN_COL), row: HERO_SPAWN_ROW, dir: "none" },
+    enemies: enemies.map(e => ({ col: Math.round(e.x), row: Math.round(e.y), mode: e.mode }))
+  };
+
+  function syncGameStateHook() {
+    const heroCol = wrapCol(Math.round(hero.x));
+    const heroRow = Math.max(0, Math.min(ROWS - 1, Math.round(hero.y)));
+
+    window.gameState = {
+      screen: screen,
+      score: score,
+      highScore: highScore,
+      lives: lives,
+      level: level,
+      dotsLeft: dotsLeft,
+      hero: {
+        col: heroCol,
+        row: heroRow,
+        dir: hero.dir
+      },
+      enemies: [
+        { col: wrapCol(Math.round(enemies[0].x)), row: Math.max(0, Math.min(ROWS - 1, Math.round(enemies[0].y))), mode: enemies[0].mode },
+        { col: wrapCol(Math.round(enemies[1].x)), row: Math.max(0, Math.min(ROWS - 1, Math.round(enemies[1].y))), mode: enemies[1].mode },
+        { col: wrapCol(Math.round(enemies[2].x)), row: Math.max(0, Math.min(ROWS - 1, Math.round(enemies[2].y))), mode: enemies[2].mode },
+        { col: wrapCol(Math.round(enemies[3].x)), row: Math.max(0, Math.min(ROWS - 1, Math.round(enemies[3].y))), mode: enemies[3].mode }
+      ]
+    };
+  }
+
+  // =========================================================================
+  // LEVEL & DIFFICULTY PARAMETERS
+  // =========================================================================
+  function getHeroSpeed() {
+    // Tiles per second
+    return Math.min(9.6, 7.6 + (level - 1) * 0.25);
+  }
+
+  function getEnemyBaseSpeed() {
+    // Increases every level
+    return Math.min(9.7, 6.7 + (level - 1) * 0.42);
+  }
+
+  function getFrightenedDuration() {
+    // Shorter each level (minimum 1.5s so it still makes enemies frightened for a limited time)
+    return Math.max(1.5, 7.5 - (level - 1) * 1.1);
+  }
+
+  function getBonusPoints() {
+    const table = [100, 300, 500, 700, 1000, 2000, 3000, 5000];
+    return table[Math.min(table.length - 1, level - 1)];
+  }
+
+  // =========================================================================
+  // GAME FLOW & RESET FUNCTIONS
+  // =========================================================================
+  function addScore(pts, popupCol, popupRow, color) {
+    score += pts;
+    if (score > highScore) {
+      highScore = score;
+    }
+    if (popupCol !== undefined && popupRow !== undefined) {
+      floatingPopups.push({
+        x: (popupCol + 0.5) * TILE,
+        y: (popupRow + 0.5) * TILE,
+        text: String(pts),
+        color: color || "#ffffff",
+        timer: 0.95
+      });
+    }
+  }
+
+  function resetPositionsForLife() {
+    hero.x = HERO_SPAWN_COL;
+    hero.y = HERO_SPAWN_ROW;
+    hero.dir = "left";
+    hero.bufferedDir = "left";
+    hero.moving = true;
+    hero.mouthPhase = 0;
+
+    waveIndex = 0;
+    waveTimer = 0;
+    globalScheduleMode = WAVE_SCHEDULE[0].mode;
+    frightTimer = 0;
+    ghostsEatenChain = 0;
+
+    bonusItem.active = false;
+    bonusItem.timer = 0;
+    floatingPopups = [];
+
+    const speedFactor = Math.max(0.35, 1 - (level - 1) * 0.1);
+
+    enemies.forEach((e, idx) => {
+      const cfg = ENEMY_CONFIGS[idx];
+      e.x = cfg.spawnCol;
+      e.y = cfg.spawnRow;
+      e.reverseQueued = false;
+      e.lastDecisionTile = "";
+      e.enteringPen = false;
+
+      if (idx === 0) {
+        // First enemy leaves pen immediately at the pen exit corridor
+        e.x = PEN_EXIT_COL;
+        e.y = PEN_EXIT_ROW;
+        e.dir = "left";
+        e.mode = globalScheduleMode;
+        e.penTimer = 0;
+        e.leavingPen = false;
+      } else {
+        e.dir = idx % 2 === 0 ? "up" : "down";
+        e.mode = "pen";
+        e.penTimer = cfg.releaseDelay * speedFactor;
+        e.leavingPen = false;
+      }
+    });
+  }
+
+  function setupLevel(lvl) {
+    level = lvl;
+    buildMazeGrid();
+    dotsEatenThisLevel = 0;
+    bonusSpawnCount = 0;
+    frightDuration = getFrightenedDuration();
+    resetPositionsForLife();
+    levelBannerTimer = 1.65;
+  }
+
+  function startNewGame() {
+    score = 0;
+    lives = 3;
+    setupLevel(1);
+    screen = "playing";
+    Sound.playStart();
+    syncGameStateHook();
+  }
+
+  // =========================================================================
+  // INPUT HANDLING (KEYBOARD & TOUCH SWIPE)
+  // =========================================================================
+  function queueDirection(dir) {
+    hero.bufferedDir = dir;
+    // Immediate reversal in corridor is always allowed and snappy!
+    if (hero.dir === "none") {
+      hero.dir = dir;
+    } else if (DIRS[hero.dir].opp === dir) {
+      hero.dir = dir;
+    }
+  }
+
+  window.addEventListener("keydown", (ev) => {
+    Sound.unlock();
+    const key = ev.key;
+    const lower = key.toLowerCase();
+
+    if (
+      key === "ArrowUp" || key === "ArrowDown" ||
+      key === "ArrowLeft" || key === "ArrowRight" ||
+      key === " "
+    ) {
+      ev.preventDefault();
+    }
+
+    if (lower === "m") {
+      Sound.toggleMute();
+      return;
+    }
+
+    if (lower === "p" || key === "Escape") {
+      if (screen === "playing") {
+        screen = "paused";
+        syncGameStateHook();
+      } else if (screen === "paused") {
+        screen = "playing";
+        syncGameStateHook();
+      }
+      return;
+    }
+
+    if (screen === "start" || screen === "gameover") {
+      if (
+        key === "Enter" || key === " " ||
+        key === "ArrowUp" || key === "ArrowDown" ||
+        key === "ArrowLeft" || key === "ArrowRight" ||
+        lower === "w" || lower === "a" || lower === "s" || lower === "d"
+      ) {
+        startNewGame();
+        if (key === "ArrowUp" || lower === "w") queueDirection("up");
+        if (key === "ArrowDown" || lower === "s") queueDirection("down");
+        if (key === "ArrowLeft" || lower === "a") queueDirection("left");
+        if (key === "ArrowRight" || lower === "d") queueDirection("right");
+      }
+      return;
+    }
+
+    if (key === "ArrowUp" || lower === "w") queueDirection("up");
+    else if (key === "ArrowDown" || lower === "s") queueDirection("down");
+    else if (key === "ArrowLeft" || lower === "a") queueDirection("left");
+    else if (key === "ArrowRight" || lower === "d") queueDirection("right");
+  });
+
+  // Touch & Pointer controls
+  let touchStartX = null;
+  let touchStartY = null;
+
+  window.addEventListener("touchstart", (ev) => {
+    Sound.unlock();
+    if (screen === "start" || screen === "gameover") {
+      startNewGame();
+      return;
+    }
+    if (ev.touches && ev.touches.length > 0) {
+      touchStartX = ev.touches[0].clientX;
+      touchStartY = ev.touches[0].clientY;
+    }
+  }, { passive: false });
+
+  window.addEventListener("touchmove", (ev) => {
+    if (touchStartX === null || touchStartY === null) return;
+    if (!ev.touches || ev.touches.length === 0) return;
+    ev.preventDefault();
+
+    const dx = ev.touches[0].clientX - touchStartX;
+    const dy = ev.touches[0].clientY - touchStartY;
+    const threshold = 18;
+
+    if (Math.hypot(dx, dy) >= threshold) {
+      if (Math.abs(dx) > Math.abs(dy)) {
+        queueDirection(dx > 0 ? "right" : "left");
+      } else {
+        queueDirection(dy > 0 ? "down" : "up");
+      }
+      touchStartX = ev.touches[0].clientX;
+      touchStartY = ev.touches[0].clientY;
+    }
+  }, { passive: false });
+
+  window.addEventListener("touchend", () => {
+    touchStartX = null;
+    touchStartY = null;
+  });
+
+  canvas.addEventListener("click", () => {
+    Sound.unlock();
+    if (screen === "start" || screen === "gameover") {
+      startNewGame();
+    } else if (screen === "paused") {
+      screen = "playing";
+      syncGameStateHook();
+    }
+  });
+
+  // =========================================================================
+  // HERO MOVEMENT & PICKUPS
+  // =========================================================================
+  function canHeroMoveFromTile(col, row, dir) {
+    if (!dir || dir === "none") return false;
+    const d = DIRS[dir];
+    const nc = col + d.dc;
+    const nr = row + d.dr;
+    return isPassableForHero(nc, nr);
+  }
+
+  function updateHero(dt) {
+    let remaining = getHeroSpeed() * dt;
+    let movedAny = false;
+
+    // Sub-step so we never skip over a tile center at low FPS
+    while (remaining > 0.00001) {
+      const step = Math.min(remaining, 0.25);
+      remaining -= step;
+
+      // Wrap around horizontally inside tunnel
+      if (hero.x < -0.5) hero.x += COLS;
+      if (hero.x >= COLS - 0.5) hero.x -= COLS;
+
+      const nearCol = Math.round(hero.x);
+      const nearRow = Math.round(hero.y);
+      const distToCenter = Math.hypot(hero.x - nearCol, hero.y - nearRow);
+
+      // Check buffered turn near tile center
+      if (hero.bufferedDir && hero.bufferedDir !== "none" && hero.bufferedDir !== hero.dir) {
+        if (DIRS[hero.dir] && DIRS[hero.dir].opp === hero.bufferedDir) {
+          hero.dir = hero.bufferedDir;
+        } else {
+          const curD = DIRS[hero.dir] || DIRS.none;
+          const approachingOrAtCenter =
+            (curD.dc === 0 && curD.dr === 0) ||
+            (curD.dc > 0 && hero.x <= nearCol + 0.06) ||
+            (curD.dc < 0 && hero.x >= nearCol - 0.06) ||
+            (curD.dr > 0 && hero.y <= nearRow + 0.06) ||
+            (curD.dr < 0 && hero.y >= nearRow - 0.06);
+
+          if (approachingOrAtCenter && distToCenter <= Math.max(0.18, step * 1.25)) {
+            if (canHeroMoveFromTile(nearCol, nearRow, hero.bufferedDir)) {
+              const used = Math.min(step, distToCenter);
+              hero.x = nearCol;
+              hero.y = nearRow;
+              hero.dir = hero.bufferedDir;
+              const remStep = Math.max(0, step - used);
+              const newD = DIRS[hero.dir];
+              hero.x += newD.dc * remStep;
+              hero.y += newD.dr * remStep;
+              movedAny = true;
+              checkHeroPickups();
+              continue;
+            }
+          }
+        }
+      }
+
+      if (hero.dir === "none") break;
+
+      const d = DIRS[hero.dir];
+      // Lock perpendicular axis cleanly to keep hero centered in corridors
+      if (d.dc !== 0) {
+        hero.y = nearRow;
+      } else if (d.dr !== 0) {
+        hero.x = nearCol;
+      }
+
+      const nextX = hero.x + d.dc * step;
+      const nextY = hero.y + d.dr * step;
+
+      // Check if advancing past current tile center into a blocked neighbor
+      if (d.dc > 0) {
+        const baseCol = Math.floor(hero.x);
+        const checkCol = hero.x <= nearCol && nextX > nearCol ? nearCol : baseCol;
+        if (hero.x <= checkCol && nextX > checkCol && !isPassableForHero(checkCol + 1, nearRow)) {
+          hero.x = checkCol;
+          break;
+        } else if (hero.x > nearCol && !isPassableForHero(nearCol + 1, nearRow)) {
+          hero.x = nearCol;
+          break;
+        }
+      } else if (d.dc < 0) {
+        const baseCol = Math.ceil(hero.x);
+        const checkCol = hero.x >= nearCol && nextX < nearCol ? nearCol : baseCol;
+        if (hero.x >= checkCol && nextX < checkCol && !isPassableForHero(checkCol - 1, nearRow)) {
+          hero.x = checkCol;
+          break;
+        } else if (hero.x < nearCol && !isPassableForHero(nearCol - 1, nearRow)) {
+          hero.x = nearCol;
+          break;
+        }
+      } else if (d.dr > 0) {
+        const baseRow = Math.floor(hero.y);
+        const checkRow = hero.y <= nearRow && nextY > nearRow ? nearRow : baseRow;
+        if (hero.y <= checkRow && nextY > checkRow && !isPassableForHero(nearCol, checkRow + 1)) {
+          hero.y = checkRow;
+          break;
+        } else if (hero.y > nearRow && !isPassableForHero(nearCol, nearRow + 1)) {
+          hero.y = nearRow;
+          break;
+        }
+      } else if (d.dr < 0) {
+        const baseRow = Math.ceil(hero.y);
+        const checkRow = hero.y >= nearRow && nextY < nearRow ? nearRow : baseRow;
+        if (hero.y >= checkRow && nextY < checkRow && !isPassableForHero(nearCol, checkRow - 1)) {
+          hero.y = checkRow;
+          break;
+        } else if (hero.y < nearRow && !isPassableForHero(nearCol, nearRow - 1)) {
+          hero.y = nearRow;
+          break;
+        }
+      }
+
+      hero.x = nextX;
+      hero.y = nextY;
+      movedAny = true;
+
+      if (hero.x < -0.5) hero.x += COLS;
+      if (hero.x >= COLS - 0.5) hero.x -= COLS;
+
+      checkHeroPickups();
+    }
+
+    hero.moving = movedAny;
+    if (movedAny) {
+      hero.mouthPhase += dt * 15;
+    }
+  }
+
+  function triggerPowerPellet() {
+    frightDuration = getFrightenedDuration();
+    frightTimer = frightDuration;
+    ghostsEatenChain = 0;
+
+    enemies.forEach(e => {
+      if (e.mode === "scatter" || e.mode === "chase") {
+        e.mode = "frightened";
+        e.reverseQueued = true;
+      } else if (e.mode === "frightened") {
+        // Already frightened: refresh timer & reverse
+        e.reverseQueued = true;
+      }
+    });
+  }
+
+  function maybeSpawnBonus() {
+    // Spawn twice per level (around 30% and 70% of total dots eaten)
+    const trigger1 = Math.floor(totalDotsInMaze * 0.3);
+    const trigger2 = Math.floor(totalDotsInMaze * 0.7);
+
+    if (
+      (bonusSpawnCount === 0 && dotsEatenThisLevel >= trigger1) ||
+      (bonusSpawnCount === 1 && dotsEatenThisLevel >= trigger2)
+    ) {
+      bonusSpawnCount++;
+      bonusItem.active = true;
+      bonusItem.timer = 9.5;
+      bonusItem.points = getBonusPoints();
+    }
+  }
+
+  function checkHeroPickups() {
+    const c = wrapCol(Math.round(hero.x));
+    const r = Math.round(hero.y);
+    if (r < 0 || r >= ROWS) return;
+
+    const dist = Math.hypot(hero.x - Math.round(hero.x), hero.y - r);
+    if (dist <= 0.38) {
+      const tile = grid[r][c];
+      if (tile === ".") {
+        grid[r][c] = "-";
+        dotsLeft--;
+        dotsEatenThisLevel++;
+        addScore(10);
+        Sound.playDot();
+        maybeSpawnBonus();
+      } else if (tile === "o") {
+        grid[r][c] = "-";
+        dotsLeft--;
+        dotsEatenThisLevel++;
+        addScore(50, c, r, "#7df9ff");
+        Sound.playPower();
+        triggerPowerPellet();
+        maybeSpawnBonus();
+      }
+    }
+
+    // Check bonus item pickup
+    if (bonusItem.active) {
+      const bDist = Math.hypot(hero.x - BONUS_COL, hero.y - BONUS_ROW);
+      if (bDist <= 0.85) {
+        bonusItem.active = false;
+        addScore(bonusItem.points, BONUS_COL, BONUS_ROW, "#ffe066");
+        Sound.playBonus();
+      }
+    }
+
+    // Check level clear
+    if (dotsLeft <= 0 && screen === "playing") {
+      screen = "levelclear";
+      stateTimer = 2.0;
+      Sound.playLevelClear();
+    }
+  }
+
+  // =========================================================================
+  // ENEMY AI, MODES & MOVEMENT
+  // =========================================================================
+  function reverseActiveEnemiesOnModeSwitch() {
+    enemies.forEach(e => {
+      if ((e.mode === "scatter" || e.mode === "chase") && !e.leavingPen) {
+        e.mode = globalScheduleMode;
+        e.reverseQueued = true;
+      }
+    });
+  }
+
+  function updateWaveAndFrightTimers(dt) {
+    // Update Frightened timer first (pauses scatter/chase wave timer while active)
+    if (frightTimer > 0) {
+      frightTimer -= dt;
+      if (frightTimer <= 0) {
+        frightTimer = 0;
+        ghostsEatenChain = 0;
+        enemies.forEach(e => {
+          if (e.mode === "frightened") {
+            e.mode = globalScheduleMode;
+          }
+        });
+      }
+    } else {
+      waveTimer += dt;
+      const currentWave = WAVE_SCHEDULE[waveIndex];
+      if (waveTimer >= currentWave.duration && waveIndex < WAVE_SCHEDULE.length - 1) {
+        waveIndex++;
+        waveTimer = 0;
+        const nextMode = WAVE_SCHEDULE[waveIndex].mode;
+        if (nextMode !== globalScheduleMode) {
+          globalScheduleMode = nextMode;
+          reverseActiveEnemiesOnModeSwitch();
+        }
+      }
+    }
+
+    if (bonusItem.active) {
+      bonusItem.timer -= dt;
+      if (bonusItem.timer <= 0) {
+        bonusItem.active = false;
+      }
+    }
+  }
+
+  function getEnemyTargetTile(enemy) {
+    if (enemy.mode === "eaten") {
+      return { col: PEN_EXIT_COL, row: PEN_EXIT_ROW };
+    }
+    if (enemy.mode === "scatter") {
+      return { col: enemy.cfg.cornerCol, row: enemy.cfg.cornerRow };
+    }
+
+    // CHASE mode - 4 distinct targeting personalities!
+    const hCol = Math.round(hero.x);
+    const hRow = Math.round(hero.y);
+    const hDir = DIRS[hero.dir] || DIRS.left;
+
+    switch (enemy.index) {
+      case 0: {
+        // 0: VOLT - Targets the hero directly
+        return { col: hCol, row: hRow };
+      }
+      case 1: {
+        // 1: LUMEN - Aims 4 tiles ahead of the hero
+        return {
+          col: hCol + hDir.dc * 4,
+          row: hRow + hDir.dr * 4
+        };
+      }
+      case 2: {
+        // 2: VECTOR - Uses hero's ahead tile + Enemy 0 (Volt)'s position doubled
+        const pivotCol = hCol + hDir.dc * 2;
+        const pivotRow = hRow + hDir.dr * 2;
+        const volt = enemies[0];
+        return {
+          col: pivotCol + (pivotCol - Math.round(volt.x)),
+          row: pivotRow + (pivotRow - Math.round(volt.y))
+        };
+      }
+      case 3:
+      default: {
+        // 3: DRIFT - Chases hero when far (> 8 tiles), retreats to corner when close
+        const dist = Math.hypot(enemy.x - hero.x, enemy.y - hero.y);
+        if (dist > 8) {
+          return { col: hCol, row: hRow };
+        }
+        return { col: enemy.cfg.cornerCol, row: enemy.cfg.cornerRow };
+      }
+    }
+  }
+
+  function getEnemySpeed(enemy) {
+    const base = getEnemyBaseSpeed();
+    if (enemy.mode === "eaten") {
+      return base * 1.85;
+    }
+    if (enemy.mode === "pen" || enemy.leavingPen) {
+      return base * 0.55;
+    }
+    if (isTunnelTile(enemy.x, enemy.y)) {
+      return base * 0.48; // Enemies slow down inside wrap-around tunnel!
+    }
+    if (enemy.mode === "frightened") {
+      return base * 0.6;  // Slower while frightened
+    }
+    return base;
+  }
+
+  function chooseEnemyDirectionAtTile(enemy, col, row) {
+    const opp = DIRS[enemy.dir] ? DIRS[enemy.dir].opp : "none";
+    const allowGate = false;
+
+    const validDirs = [];
+    for (let i = 0; i < DIR_ORDER.length; i++) {
+      const dName = DIR_ORDER[i];
+      if (dName === opp) continue; // Never reverse on their own!
+      const d = DIRS[dName];
+      if (isPassableForEnemy(col + d.dc, row + d.dr, allowGate)) {
+        validDirs.push(dName);
+      }
+    }
+
+    if (validDirs.length === 0) {
+      // Dead end fallback (should not happen in loop maze except inside pen)
+      const d = DIRS[opp];
+      if (d && isPassableForEnemy(col + d.dc, row + d.dr, allowGate)) {
+        return opp;
+      }
+      return enemy.dir;
+    }
+
+    if (validDirs.length === 1) {
+      return validDirs[0];
+    }
+
+    // At a junction (2+ valid forward/turn choices):
+    if (enemy.mode === "frightened") {
+      const randIndex = Math.floor(Math.random() * validDirs.length);
+      return validDirs[randIndex];
+    }
+
+    const target = getEnemyTargetTile(enemy);
+    let bestDir = validDirs[0];
+    let bestDistSq = Infinity;
+
+    for (let i = 0; i < validDirs.length; i++) {
+      const dName = validDirs[i];
+      const d = DIRS[dName];
+      const nc = col + d.dc;
+      const nr = row + d.dr;
+      const dx = nc - target.col;
+      const dy = nr - target.row;
+      const distSq = dx * dx + dy * dy;
+      if (distSq < bestDistSq) {
+        bestDistSq = distSq;
+        bestDir = dName;
+      }
+    }
+    return bestDir;
+  }
+
+  function moveTowardsPoint(entity, targetX, targetY, step) {
+    const dx = targetX - entity.x;
+    const dy = targetY - entity.y;
+    const dist = Math.hypot(dx, dy);
+    if (dist <= step) {
+      entity.x = targetX;
+      entity.y = targetY;
+      return true;
+    }
+    if (Math.abs(dx) > Math.abs(dy)) {
+      entity.dir = dx > 0 ? "right" : "left";
+    } else {
+      entity.dir = dy > 0 ? "down" : "up";
+    }
+    entity.x += (dx / dist) * step;
+    entity.y += (dy / dist) * step;
+    return false;
+  }
+
+  function updateSingleEnemy(enemy, dt) {
+    // 1. Inside pen waiting for release timer
+    if (enemy.mode === "pen") {
+      enemy.penTimer -= dt;
+      // Gentle vertical bobbing inside pen
+      const bobSpeed = 2.6 * dt;
+      if (enemy.dir === "up") {
+        enemy.y -= bobSpeed;
+        if (enemy.y <= 21.0) {
+          enemy.y = 21.0;
+          enemy.dir = "down";
+        }
+      } else {
+        enemy.y += bobSpeed;
+        if (enemy.y >= 22.0) {
+          enemy.y = 22.0;
+          enemy.dir = "up";
+        }
+      }
+
+      if (enemy.penTimer <= 0) {
+        enemy.leavingPen = true;
+        enemy.mode = frightTimer > 0 ? "frightened" : globalScheduleMode;
+      }
+      return;
+    }
+
+    // 2. Smoothly exiting the pen through the gate to row 19 (at col 13 or 14)
+    if (enemy.leavingPen) {
+      const step = getEnemySpeed(enemy) * dt;
+      // First align horizontally to center of gate (13.5), then move up to row 19, then snap to col 13 or 14
+      if (Math.abs(enemy.x - PEN_EXIT_COL) > 0.05 && enemy.y > 19.2) {
+        moveTowardsPoint(enemy, PEN_EXIT_COL, enemy.y, step);
+      } else if (Math.abs(enemy.y - PEN_EXIT_ROW) > 0.05) {
+        enemy.x = PEN_EXIT_COL;
+        moveTowardsPoint(enemy, PEN_EXIT_COL, PEN_EXIT_ROW, step);
+      } else {
+        enemy.y = PEN_EXIT_ROW;
+        // Pick left (col 13) or right (col 14) on corridor row 19
+        const exitDir = hero.x <= PEN_EXIT_COL ? "left" : "right";
+        enemy.dir = exitDir;
+        enemy.leavingPen = false;
+        enemy.reverseQueued = false;
+        enemy.lastDecisionTile = "";
+      }
+      return;
+    }
+
+    // 3. Eaten eyes entering pen once they reach the gate entrance
+    if (enemy.mode === "eaten" && enemy.enteringPen) {
+      const step = getEnemySpeed(enemy) * dt;
+      if (moveTowardsPoint(enemy, PEN_HOME_COL, PEN_HOME_ROW, step)) {
+        enemy.enteringPen = false;
+        enemy.leavingPen = true;
+        enemy.mode = frightTimer > 0 ? "frightened" : globalScheduleMode;
+      }
+      return;
+    }
+
+    // 4. Standard corridor tile-based movement
+    let remaining = getEnemySpeed(enemy) * dt;
+    while (remaining > 0.00001) {
+      const step = Math.min(remaining, 0.2);
+      remaining -= step;
+
+      if (enemy.x < -0.5) enemy.x += COLS;
+      if (enemy.x >= COLS - 0.5) enemy.x -= COLS;
+
+      // Apply queued reversal from mode switch immediately!
+      if (enemy.reverseQueued) {
+        enemy.reverseQueued = false;
+        const opp = DIRS[enemy.dir] ? DIRS[enemy.dir].opp : enemy.dir;
+        enemy.dir = opp;
+        enemy.lastDecisionTile = "";
+      }
+
+      // Check if eaten eyes arrived above pen gate (row 19, between col 13 and 14)
+      if (
+        enemy.mode === "eaten" &&
+        Math.abs(enemy.y - PEN_EXIT_ROW) < 0.22 &&
+        Math.abs(enemy.x - PEN_EXIT_COL) < 0.65
+      ) {
+        enemy.x = PEN_EXIT_COL;
+        enemy.y = PEN_EXIT_ROW;
+        enemy.enteringPen = true;
+        break;
+      }
+
+      const d = DIRS[enemy.dir] || DIRS.left;
+      const nearCol = Math.round(enemy.x);
+      const nearRow = Math.round(enemy.y);
+
+      // Keep perpendicular axis aligned to corridor center
+      if (d.dc !== 0) {
+        enemy.y = nearRow;
+      } else if (d.dr !== 0) {
+        enemy.x = nearCol;
+      }
+
+      const nextX = enemy.x + d.dc * step;
+      const nextY = enemy.y + d.dr * step;
+
+      // Detect reaching or crossing a tile center
+      const crossedCol =
+        (d.dc > 0 && enemy.x <= nearCol && nextX >= nearCol) ||
+        (d.dc < 0 && enemy.x >= nearCol && nextX <= nearCol) ||
+        (d.dc === 0 && Math.abs(enemy.x - nearCol) < 0.001);
+
+      const crossedRow =
+        (d.dr > 0 && enemy.y <= nearRow && nextY >= nearRow) ||
+        (d.dr < 0 && enemy.y >= nearRow && nextY <= nearRow) ||
+        (d.dr === 0 && Math.abs(enemy.y - nearRow) < 0.001);
+
+      const tileKey = wrapCol(nearCol) + "," + nearRow;
+
+      if (crossedCol && crossedRow && enemy.lastDecisionTile !== tileKey) {
+        // Snap cleanly to tile center to evaluate junction/turn
+        const usedDist = Math.hypot(nearCol - enemy.x, nearRow - enemy.y);
+        const leftover = Math.max(0, step - usedDist);
+
+        enemy.x = nearCol;
+        enemy.y = nearRow;
+        enemy.lastDecisionTile = tileKey;
+
+        // Only evaluate turns inside normal column bounds (not off-screen wrap)
+        if (nearCol >= 0 && nearCol < COLS) {
+          enemy.dir = chooseEnemyDirectionAtTile(enemy, nearCol, nearRow);
+        }
+
+        const newD = DIRS[enemy.dir];
+        enemy.x += newD.dc * leftover;
+        enemy.y += newD.dr * leftover;
+      } else {
+        // Verify we never clip into a wall if somehow already past center
+        if (nearCol >= 0 && nearCol < COLS) {
+          const pastCenter =
+            (d.dc > 0 && enemy.x >= nearCol) ||
+            (d.dc < 0 && enemy.x <= nearCol) ||
+            (d.dr > 0 && enemy.y >= nearRow) ||
+            (d.dr < 0 && enemy.y <= nearRow);
+
+          if (pastCenter && !isPassableForEnemy(nearCol + d.dc, nearRow + d.dr, false)) {
+            enemy.x = nearCol;
+            enemy.y = nearRow;
+            enemy.dir = chooseEnemyDirectionAtTile(enemy, nearCol, nearRow);
+            enemy.lastDecisionTile = tileKey;
+            continue;
+          }
+        }
+        enemy.x = nextX;
+        enemy.y = nextY;
+      }
+
+      if (enemy.x < -0.5) enemy.x += COLS;
+      if (enemy.x >= COLS - 0.5) enemy.x -= COLS;
+    }
+  }
+
+  function checkHeroEnemyCollisions() {
+    for (let i = 0; i < enemies.length; i++) {
+      const e = enemies[i];
+      if (e.mode === "pen" || e.mode === "eaten") continue;
+
+      // Wrap-aware horizontal distance
+      let dx = Math.abs(hero.x - e.x);
+      if (dx > COLS / 2) dx = COLS - dx;
+      const dy = Math.abs(hero.y - e.y);
+      const dist = Math.hypot(dx, dy);
+
+      if (dist < 0.72) {
+        if (e.mode === "frightened") {
+          // Eat frightened enemy! Scores 200, 400, 800, 1600
+          const pts = 200 * Math.pow(2, Math.min(3, ghostsEatenChain));
+          ghostsEatenChain++;
+          e.mode = "eaten";
+          e.enteringPen = false;
+          e.lastDecisionTile = "";
+          addScore(pts, wrapCol(Math.round(e.x)), Math.round(e.y), "#52f7ff");
+          Sound.playEatEnemy();
+        } else {
+          // Non-frightened enemy hit -> lose life & play death animation
+          lives = Math.max(0, lives - 1);
+          screen = "dying";
+          stateTimer = 1.45;
+          Sound.playDeath();
+          return;
+        }
+      }
+    }
+  }
+
+  // =========================================================================
+  // UPDATE LOOP
+  // =========================================================================
+  function updatePopups(dt) {
+    for (let i = floatingPopups.length - 1; i >= 0; i--) {
+      const p = floatingPopups[i];
+      p.timer -= dt;
+      p.y -= 14 * dt;
+      if (p.timer <= 0) {
+        floatingPopups.splice(i, 1);
+      }
+    }
+  }
+
+  function update(dt) {
+    animClock += dt;
+
+    if (screen === "playing") {
+      if (levelBannerTimer > 0) {
+        levelBannerTimer = Math.max(0, levelBannerTimer - dt);
+      }
+      updateWaveAndFrightTimers(dt);
+      updateHero(dt);
+      // Check collisions right after hero moves and again after enemies move
+      checkHeroEnemyCollisions();
+      if (screen === "playing") {
+        for (let i = 0; i < enemies.length; i++) {
+          updateSingleEnemy(enemies[i], dt);
+        }
+        checkHeroEnemyCollisions();
+      }
+      updatePopups(dt);
+    } else if (screen === "dying") {
+      stateTimer -= dt;
+      updatePopups(dt);
+      if (stateTimer <= 0) {
+        if (lives <= 0) {
+          screen = "gameover";
+        } else {
+          resetPositionsForLife();
+          screen = "playing";
+        }
+      }
+    } else if (screen === "levelclear") {
+      stateTimer -= dt;
+      updatePopups(dt);
+      if (stateTimer <= 0) {
+        setupLevel(level + 1);
+        screen = "playing";
+      }
+    }
+
+    syncGameStateHook();
+  }
+
+  // =========================================================================
+  // RENDERING
+  // =========================================================================
+  function isWallAt(c, r) {
+    if (r < 3 || r > 33) return false;
+    if (c < 0 || c >= COLS) return r !== TUNNEL_ROW;
+    return MAZE_DATA[r][c] === "#";
+  }
+
+  function drawMaze(flashWhite) {
+    const wallStroke = flashWhite ? "#ffffff" : "#2266ff";
+    const wallFill = flashWhite ? "rgba(255,255,255,0.22)" : "#101b42";
+
+    // Draw subtle tunnel arrows on row 18 edges
+    ctx.save();
+    ctx.fillStyle = "rgba(51, 214, 255, 0.14)";
+    ctx.fillRect(0, TUNNEL_ROW * TILE + 2, 5 * TILE, TILE - 4);
+    ctx.fillRect((COLS - 5) * TILE, TUNNEL_ROW * TILE + 2, 5 * TILE, TILE - 4);
+    ctx.restore();
+
+    // Draw wall tiles with beveled neon outlines
+    ctx.lineWidth = 2;
+    for (let r = 3; r <= 33; r++) {
+      for (let c = 0; c < COLS; c++) {
+        const ch = grid[r][c];
+        const x = c * TILE;
+        const y = r * TILE;
+
+        if (ch === "#") {
+          ctx.fillStyle = wallFill;
+          ctx.fillRect(x + 1, y + 1, TILE - 2, TILE - 2);
+
+          // Draw neon border only on exposed corridor sides for crisp labyrinth channels
+          ctx.strokeStyle = wallStroke;
+          ctx.beginPath();
+          if (!isWallAt(c, r - 1)) {
+            ctx.moveTo(x, y + 1.5);
+            ctx.lineTo(x + TILE, y + 1.5);
+          }
+          if (!isWallAt(c, r + 1)) {
+            ctx.moveTo(x, y + TILE - 1.5);
+            ctx.lineTo(x + TILE, y + TILE - 1.5);
+          }
+          if (!isWallAt(c - 1, r)) {
+            ctx.moveTo(x + 1.5, y);
+            ctx.lineTo(x + 1.5, y + TILE);
+          }
+          if (!isWallAt(c + 1, r)) {
+            ctx.moveTo(x + TILE - 1.5, y);
+            ctx.lineTo(x + TILE - 1.5, y + TILE);
+          }
+          ctx.stroke();
+        } else if (ch === "=") {
+          // Pen laser barrier gate
+          ctx.fillStyle = "#ff6ad5";
+          ctx.fillRect(x, y + 6, TILE, 4);
+        }
+      }
+    }
+
+    // Draw small energy orbs (dots) & Nova Cores (power pellets)
+    const pulse = 0.78 + 0.22 * Math.sin(animClock * 7);
+    for (let r = 3; r <= 33; r++) {
+      for (let c = 0; c < COLS; c++) {
+        const ch = grid[r][c];
+        if (ch === ".") {
+          const cx = (c + 0.5) * TILE;
+          const cy = (r + 0.5) * TILE;
+          ctx.fillStyle = "#ffd9a0";
+          ctx.beginPath();
+          ctx.arc(cx, cy, 2.3, 0, Math.PI * 2);
+          ctx.fill();
+        } else if (ch === "o") {
+          const cx = (c + 0.5) * TILE;
+          const cy = (r + 0.5) * TILE;
+          // Outer glow
+          ctx.fillStyle = "rgba(82, 247, 255, 0.28)";
+          ctx.beginPath();
+          ctx.arc(cx, cy, 7.2 * pulse, 0, Math.PI * 2);
+          ctx.fill();
+          // Core diamond/star orb
+          ctx.fillStyle = "#7df9ff";
+          ctx.beginPath();
+          ctx.arc(cx, cy, 4.7 * pulse, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = "#ffffff";
+          ctx.beginPath();
+          ctx.arc(cx, cy, 2.1, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    }
+  }
+
+  function drawBonusItem() {
+    if (!bonusItem.active) return;
+    const cx = (BONUS_COL + 0.5) * TILE;
+    const cy = (BONUS_ROW + 0.5) * TILE + Math.sin(animClock * 6) * 1.8;
+
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(Math.sin(animClock * 3) * 0.2);
+
+    // Star Crystal Bonus Artifact
+    ctx.fillStyle = "rgba(255, 224, 102, 0.28)";
+    ctx.beginPath();
+    ctx.arc(0, 0, 9.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = "#ffd43b";
+    ctx.strokeStyle = "#fff3bf";
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    for (let i = 0; i < 8; i++) {
+      const r = i % 2 === 0 ? 7.5 : 3.4;
+      const a = (i * Math.PI) / 4 - Math.PI / 2;
+      if (i === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+      else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.restore();
+  }
+
+  function drawRoverAt(px, py, angle, chompAngle, scale = 1) {
+    ctx.save();
+    ctx.translate(px, py);
+    ctx.scale(scale, scale);
+    ctx.rotate(angle);
+
+    // Original Character: "CHOMPER ROVER" - sleek golden-cyan astro-pod with animated chomping jaws,
+    // glowing thruster fin on the back, and cockpit visor!
+    const radius = 8.4;
+
+    // Thruster flame when moving
+    if (hero.moving && screen === "playing") {
+      ctx.fillStyle = "#33d6ff";
+      ctx.beginPath();
+      ctx.moveTo(-radius - 3.5 - Math.sin(animClock * 35) * 1.8, 0);
+      ctx.lineTo(-radius + 1, -3.2);
+      ctx.lineTo(-radius + 1, 3.2);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // Main Astro-Pod chassis with animated chomp opening
+    ctx.fillStyle = "#ffcf33";
+    ctx.strokeStyle = "#fff2a6";
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(-1.5, 0);
+    ctx.arc(0, 0, radius, chompAngle, Math.PI * 2 - chompAngle);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Cyan cockpit visor stripe on upper shell
+    if (chompAngle < 1.3) {
+      ctx.fillStyle = "#18223d";
+      ctx.beginPath();
+      ctx.arc(1.5, -3.6, 2.1, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#52f7ff";
+      ctx.beginPath();
+      ctx.arc(1.9, -3.8, 1.1, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.restore();
+  }
+
+  function drawHero() {
+    const px = (hero.x + 0.5) * TILE;
+    const py = (hero.y + 0.5) * TILE;
+    const dirObj = DIRS[hero.dir] || DIRS.left;
+
+    if (screen === "dying") {
+      // Implosion / petal-fold death animation
+      const progress = Math.min(1, Math.max(0, 1 - stateTimer / 1.45));
+      const chomp = 0.2 + progress * (Math.PI - 0.22);
+      const shrink = Math.max(0.05, 1 - progress * 0.85);
+      if (progress < 0.96) {
+        drawRoverAt(px, py, dirObj.angle + progress * 4, chomp, shrink);
+      }
+      // Spark ring
+      ctx.strokeStyle = `rgba(255, 215, 70, ${1 - progress})`;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(px, py, 4 + progress * 16, 0, Math.PI * 2);
+      ctx.stroke();
+      return;
+    }
+
+    const chomp = 0.08 + 0.58 * Math.abs(Math.sin(hero.mouthPhase));
+    drawRoverAt(px, py, dirObj.angle, chomp, 1);
+
+    // Draw wrap-around twin when crossing tunnel edge
+    if (hero.x < 1) {
+      drawRoverAt((hero.x + COLS + 0.5) * TILE, py, dirObj.angle, chomp, 1);
+    } else if (hero.x > COLS - 2) {
+      drawRoverAt((hero.x - COLS + 0.5) * TILE, py, dirObj.angle, chomp, 1);
+    }
+  }
+
+  function drawDroneAt(enemy, px, py) {
+    ctx.save();
+    ctx.translate(px, py);
+
+    const d = DIRS[enemy.dir] || DIRS.left;
+    const lookX = d.dc * 2.1;
+    const lookY = d.dr * 2.1;
+
+    if (enemy.mode !== "eaten") {
+      // Determine drone hull color (frightened = blue, flashing white near end)
+      let hullColor = enemy.cfg.color;
+      let trimColor = enemy.cfg.accent;
+      const isFlashing =
+        enemy.mode === "frightened" &&
+        frightTimer <= Math.min(2.2, frightDuration * 0.42) &&
+        Math.floor(frightTimer * 8) % 2 === 0;
+
+      if (enemy.mode === "frightened") {
+        hullColor = isFlashing ? "#e8f4ff" : "#1d5bff";
+        trimColor = isFlashing ? "#ff4d6d" : "#7cc4ff";
+      }
+
+      // Original Character: "SENTINEL DRONE" - hexagonal hover-chassis with twin stabilizer thrusters & antenna!
+      const hover = Math.sin(animClock * 10 + enemy.index * 1.5) * 1.1;
+      ctx.translate(0, hover);
+
+      // Antenna tip
+      ctx.strokeStyle = trimColor;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(0, -7);
+      ctx.lineTo(0, -9.5);
+      ctx.stroke();
+      ctx.fillStyle = trimColor;
+      ctx.beginPath();
+      ctx.arc(0, -9.8, 1.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Hexagonal / Angular Drone Chassis
+      ctx.fillStyle = hullColor;
+      ctx.strokeStyle = trimColor;
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      ctx.moveTo(-5.5, -7);
+      ctx.lineTo(5.5, -7);
+      ctx.lineTo(8.5, -1.5);
+      ctx.lineTo(7.5, 6.5);
+      ctx.lineTo(3.5, 4.5);
+      ctx.lineTo(0, 7.2);
+      ctx.lineTo(-3.5, 4.5);
+      ctx.lineTo(-7.5, 6.5);
+      ctx.lineTo(-8.5, -1.5);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      if (enemy.mode === "frightened") {
+        // Frightened scrambled LED face
+        const faceCol = isFlashing ? "#d92648" : "#cbe8ff";
+        ctx.fillStyle = faceCol;
+        ctx.fillRect(-4.2, -3.2, 2.4, 2.4);
+        ctx.fillRect(1.8, -3.2, 2.4, 2.4);
+
+        // Zig-zag mouth
+        ctx.strokeStyle = faceCol;
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(-5, 2.5);
+        ctx.lineTo(-2.5, 0.8);
+        ctx.lineTo(0, 2.5);
+        ctx.lineTo(2.5, 0.8);
+        ctx.lineTo(5, 2.5);
+        ctx.stroke();
+
+        ctx.restore();
+        return;
+      }
+    }
+
+    // Sensor Eyes (also shown alone when mode === "eaten" returning to pen!)
+    ctx.fillStyle = "#ffffff";
+    ctx.beginPath();
+    ctx.ellipse(-3.3 + lookX * 0.35, -1.5 + lookY * 0.35, 2.7, 3.2, 0, 0, Math.PI * 2);
+    ctx.ellipse(3.3 + lookX * 0.35, -1.5 + lookY * 0.35, 2.7, 3.2, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = "#0b1a4a";
+    ctx.beginPath();
+    ctx.arc(-3.3 + lookX, -1.5 + lookY, 1.45, 0, Math.PI * 2);
+    ctx.arc(3.3 + lookX, -1.5 + lookY, 1.45, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.restore();
+  }
+
+  function drawEnemies() {
+    for (let i = 0; i < enemies.length; i++) {
+      const e = enemies[i];
+      const px = (e.x + 0.5) * TILE;
+      const py = (e.y + 0.5) * TILE;
+      drawDroneAt(e, px, py);
+
+      if (e.x < 1) {
+        drawDroneAt(e, (e.x + COLS + 0.5) * TILE, py);
+      } else if (e.x > COLS - 2) {
+        drawDroneAt(e, (e.x - COLS + 0.5) * TILE, py);
+      }
+    }
+  }
+
+  function drawHUD() {
+    // Top HUD (Rows 0..2 => y = 0..48)
+    ctx.fillStyle = "#8aa8d6";
+    ctx.font = "bold 11px 'Trebuchet MS', sans-serif";
+    ctx.textAlign = "left";
+    ctx.fillText("SCORE", 14, 15);
+    ctx.textAlign = "center";
+    ctx.fillText("HIGH SCORE", LOGICAL_W / 2, 15);
+    ctx.textAlign = "right";
+    ctx.fillText("LEVEL", LOGICAL_W - 14, 15);
+
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "bold 18px 'Trebuchet MS', monospace";
+    ctx.textAlign = "left";
+    ctx.fillText(String(score).padStart(6, "0"), 14, 36);
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#7df9ff";
+    ctx.fillText(String(highScore).padStart(6, "0"), LOGICAL_W / 2, 36);
+    ctx.textAlign = "right";
+    ctx.fillStyle = "#ffe066";
+    ctx.fillText(String(level), LOGICAL_W - 14, 36);
+
+    // Bottom HUD (Rows 34..35 => y = 544..576): Lives & Audio status
+    ctx.fillStyle = "#8aa8d6";
+    ctx.font = "bold 12px 'Trebuchet MS', sans-serif";
+    ctx.textAlign = "left";
+    ctx.fillText("LIVES:", 14, 564);
+
+    for (let i = 0; i < lives; i++) {
+      drawRoverAt(74 + i * 24, 560, 0, 0.35, 0.85);
+    }
+
+    ctx.textAlign = "right";
+    ctx.fillStyle = Sound.muted ? "#ff6b6b" : "#72efdd";
+    ctx.font = "bold 12px 'Trebuchet MS', sans-serif";
+    ctx.fillText(Sound.muted ? "SOUND: MUTED (M)" : "SOUND: ON (M)", LOGICAL_W - 14, 564);
+  }
+
+  function drawFloatingPopups() {
+    ctx.font = "bold 12px 'Trebuchet MS', sans-serif";
+    ctx.textAlign = "center";
+    for (let i = 0; i < floatingPopups.length; i++) {
+      const p = floatingPopups[i];
+      ctx.fillStyle = p.color;
+      ctx.fillText(p.text, p.x, p.y);
+    }
+  }
+
+  function drawOverlayBox(y, h, borderColor) {
+    ctx.fillStyle = "rgba(7, 10, 24, 0.90)";
+    ctx.strokeStyle = borderColor || "#33d6ff";
+    ctx.lineWidth = 2;
+    const x = 34;
+    const w = LOGICAL_W - 68;
+    ctx.fillRect(x, y, w, h);
+    ctx.strokeRect(x, y, w, h);
+  }
+
+  function drawStartScreen() {
+    ctx.fillStyle = "rgba(6, 8, 19, 0.78)";
+    ctx.fillRect(0, 48, LOGICAL_W, LOGICAL_H - 80);
+
+    drawOverlayBox(74, 416, "#33d6ff");
+
+    // Title
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#ffcf33";
+    ctx.font = "bold 32px 'Trebuchet MS', sans-serif";
+    ctx.fillText("ASTRO CHOMP", LOGICAL_W / 2, 118);
+
+    ctx.fillStyle = "#52f7ff";
+    ctx.font = "bold 14px 'Trebuchet MS', sans-serif";
+    ctx.fillText("NEON LABYRINTH", LOGICAL_W / 2, 140);
+
+    // Character showcase
+    ctx.textAlign = "left";
+    ctx.font = "bold 12px 'Trebuchet MS', sans-serif";
+    ctx.fillStyle = "#aabee0";
+    ctx.fillText("SENTINEL DRONES:", 68, 174);
+
+    for (let i = 0; i < ENEMY_CONFIGS.length; i++) {
+      const cfg = ENEMY_CONFIGS[i];
+      const ry = 198 + i * 28;
+      const mockDrone = { index: i, cfg, dir: "right", mode: "chase" };
+      drawDroneAt(mockDrone, 80, ry - 4);
+      ctx.fillStyle = cfg.color;
+      ctx.font = "bold 13px 'Trebuchet MS', sans-serif";
+      ctx.fillText(cfg.name, 102, ry);
+      ctx.fillStyle = "#cbd8f0";
+      ctx.font = "12px 'Trebuchet MS', sans-serif";
+      ctx.fillText("- " + cfg.role, 166, ry);
+    }
+
+    // Controls summary
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#ffe066";
+    ctx.font = "bold 13px 'Trebuchet MS', sans-serif";
+    ctx.fillText("CONTROLS", LOGICAL_W / 2, 326);
+
+    ctx.fillStyle = "#dbe7ff";
+    ctx.font = "12px 'Trebuchet MS', sans-serif";
+    ctx.fillText("Arrow Keys / WASD / Swipe : Steer Rover", LOGICAL_W / 2, 348);
+    ctx.fillText("P or Esc : Pause   |   M : Mute Audio", LOGICAL_W / 2, 368);
+    ctx.fillText("Collect all Orbs! Nova Cores scramble Drones.", LOGICAL_W / 2, 392);
+
+    // Pulsing Start Prompt
+    if (Math.floor(animClock * 2.4) % 2 === 0) {
+      ctx.fillStyle = "#2effa8";
+      ctx.font = "bold 16px 'Trebuchet MS', sans-serif";
+      ctx.fillText("PRESS ENTER, SPACE OR TAP TO START", LOGICAL_W / 2, 448);
+    }
+  }
+
+  function drawPausedOverlay() {
+    ctx.fillStyle = "rgba(6, 8, 20, 0.68)";
+    ctx.fillRect(0, 48, LOGICAL_W, LOGICAL_H - 80);
+
+    drawOverlayBox(215, 130, "#ffe066");
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#ffe066";
+    ctx.font = "bold 28px 'Trebuchet MS', sans-serif";
+    ctx.fillText("PAUSED", LOGICAL_W / 2, 268);
+
+    ctx.fillStyle = "#dbe7ff";
+    ctx.font = "14px 'Trebuchet MS', sans-serif";
+    ctx.fillText("Press P, Esc, or Click to Resume", LOGICAL_W / 2, 308);
+  }
+
+  function drawGameOverOverlay() {
+    ctx.fillStyle = "rgba(6, 8, 20, 0.78)";
+    ctx.fillRect(0, 48, LOGICAL_W, LOGICAL_H - 80);
+
+    drawOverlayBox(185, 190, "#ff3b5c");
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#ff3b5c";
+    ctx.font = "bold 30px 'Trebuchet MS', sans-serif";
+    ctx.fillText("GAME OVER", LOGICAL_W / 2, 236);
+
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "bold 16px 'Trebuchet MS', sans-serif";
+    ctx.fillText("FINAL SCORE: " + score, LOGICAL_W / 2, 276);
+
+    ctx.fillStyle = "#7df9ff";
+    ctx.font = "13px 'Trebuchet MS', sans-serif";
+    ctx.fillText("SESSION HIGH: " + highScore, LOGICAL_W / 2, 302);
+
+    if (Math.floor(animClock * 2.4) % 2 === 0) {
+      ctx.fillStyle = "#2effa8";
+      ctx.font = "bold 14px 'Trebuchet MS', sans-serif";
+      ctx.fillText("PRESS ENTER, SPACE OR TAP TO RESTART", LOGICAL_W / 2, 344);
+    }
+  }
+
+  function drawLevelBanner(text, color) {
+    ctx.fillStyle = "rgba(7, 10, 24, 0.88)";
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 1.8;
+    ctx.fillRect(134, 244, 180, 38);
+    ctx.strokeRect(134, 244, 180, 38);
+
+    ctx.textAlign = "center";
+    ctx.fillStyle = color;
+    ctx.font = "bold 18px 'Trebuchet MS', sans-serif";
+    ctx.fillText(text, LOGICAL_W / 2, 269);
+  }
+
+  function render() {
+    const scaleX = canvas.width / LOGICAL_W;
+    const scaleY = canvas.height / LOGICAL_H;
+
+    ctx.save();
+    ctx.scale(scaleX, scaleY);
+
+    // Clear logical playfield
+    ctx.fillStyle = "#0b0e1e";
+    ctx.fillRect(0, 0, LOGICAL_W, LOGICAL_H);
+
+    const flashMaze =
+      screen === "levelclear" && Math.floor(stateTimer * 7) % 2 === 0;
+
+    drawMaze(flashMaze);
+    drawBonusItem();
+
+    if (screen !== "start") {
+      drawHero();
+      if (screen !== "dying" && screen !== "levelclear") {
+        drawEnemies();
+      } else if (screen === "levelclear") {
+        drawEnemies();
+      }
+    }
+
+    drawFloatingPopups();
+    drawHUD();
+
+    if (screen === "playing" && levelBannerTimer > 0) {
+      drawLevelBanner("LEVEL " + level, "#52f7ff");
+    } else if (screen === "levelclear") {
+      drawLevelBanner("SECTOR CLEAR!", "#2effa8");
+    } else if (screen === "start") {
+      drawStartScreen();
+    } else if (screen === "paused") {
+      drawPausedOverlay();
+    } else if (screen === "gameover") {
+      drawGameOverOverlay();
+    }
+
+    ctx.restore();
+  }
+
+  // =========================================================================
+  // BOOTSTRAP & MAIN ANIMATION LOOP
+  // =========================================================================
+  buildMazeGrid();
+  resetPositionsForLife();
+  hero.dir = "none";
+  enemies.forEach((e, idx) => {
+    e.x = ENEMY_CONFIGS[idx].spawnCol;
+    e.y = ENEMY_CONFIGS[idx].spawnRow;
+    e.mode = "pen";
+  });
+  syncGameStateHook();
+
+  let lastTimestamp = performance.now();
+
+  function frame(now) {
+    // Clamp delta time so tab switching never causes huge jumps
+    const rawDt = (now - lastTimestamp) / 1000;
+    lastTimestamp = now;
+    const dt = Math.min(0.05, Math.max(0, rawDt));
+
+    update(dt);
+    render();
+
+    requestAnimationFrame(frame);
+  }
+
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

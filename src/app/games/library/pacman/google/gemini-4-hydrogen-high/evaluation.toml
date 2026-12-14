@@ -1,0 +1,227 @@
+# Written by evaluate_game_results. Values in meta.toml win over these in the gallery.
+evaluator_version = 1
+date = 2026-12-14
+prompt_version = 1
+judge_model = "claude-opus-5-5"
+judge_runner_version = "2.1.346 (Claude Code)"
+judge_cost_usd = 0.4114506
+judge_log = "/home/fgimenez/code/pijamarda-github/zeneke-apps/src/app/games/run-logs/pacman/judge-google-gemini-4-hydrogen-high-20261214-210030.jsonl"
+rules_total = 25
+rules_met = 25
+rules_unknown = 0
+outcome = "first-try"
+
+[[rule]]
+number = 1
+pass = true
+source = "static"
+evidence = "static.no_external: not found in the code"
+
+[[rule]]
+number = 2
+pass = true
+source = "static"
+evidence = "static.no_storage: not found in the code"
+
+[[rule]]
+number = 3
+pass = true
+source = "judge"
+evidence = "The title is 'Nebula Runner' (lines 6, 1574), the enemies have original names Crimson/Pulse/Vector/Drift (lines 141-171), and the MAZE_DATA layout (lines 68-105) is a custom design, visibly different from the classic maze in 02-started.png."
+
+[[rule]]
+number = 4
+pass = true
+source = "judge"
+evidence = "LOGICAL_W/H are 28*16 x 36*16 (lines 58-62). resizeCanvas keeps the aspect ratio and multiplies the backing store by devicePixelRatio (lines 198-216), and render scales the drawing with setTransform (lines 1641-1643)."
+
+[[rule]]
+number = 5
+pass = true
+source = "judge"
+evidence = "KEY_TO_DIR maps the arrow keys and WASD (lines 537-546), and touchmove swipe detection queues a direction (lines 620-637). checks.json play.moves shows the hero moving left."
+
+[[rule]]
+number = 6
+pass = true
+source = "judge"
+evidence = "queueDirection stores hero.nextDir (line 563). updateHero applies it at the next tile centre where canHeroMove allows the turn (lines 742-746)."
+
+[[rule]]
+number = 7
+pass = true
+source = "judge"
+evidence = "KeyP and Escape call togglePause (lines 587-590), which draws a 'Paused' overlay card (lines 1589-1600). This is visible in 04-paused.png, and checks.json play.pause passes."
+
+[[rule]]
+number = 8
+pass = true
+source = "judge"
+evidence = "The maze is the MAZE_DATA string array (lines 68-105). Every row, e.g. row 26 '#....#...#...__...#...#....#', is mirrored left to right."
+
+[[rule]]
+number = 9
+pass = true
+source = "judge"
+evidence = "stepGridEntity moves entities from tile centre to tile centre and snaps them to the centre, checking walls only at centres (lines 686-734). Speeds are multiplied by a clamped delta time (lines 1668-1672)."
+
+[[rule]]
+number = 10
+pass = true
+source = "judge"
+evidence = "Row 17 has 'T' tunnel tiles at both edges (line 86), and wrapX/wrapCol wrap positions across the edges (lines 336-346). getEnemySpeed reduces enemy speed on 'T' tiles (lines 678-682)."
+
+[[rule]]
+number = 11
+pass = true
+source = "judge"
+evidence = "Four 'o' pellets sit in rows 6 and 24 (lines 75, 93), with '.' dots elsewhere. When dotsLeft reaches 0 the screen switches to levelclear (lines 831-836)."
+
+[[rule]]
+number = 12
+pass = true
+source = "judge"
+evidence = "The four enemies have distinct colours (red, pink, teal, orange) and release delays of 0.4/2.8/5.5/8.5 s (lines 138-179). Enemies leave the pen one at a time, as play.enemies_leave_pen shows ['scatter','pen','pen','pen']."
+
+[[rule]]
+number = 13
+pass = true
+source = "judge"
+evidence = "getChaseTarget (lines 853-886) gives four behaviours: Crimson targets the hero directly, Pulse aims 4 tiles ahead, Vector uses Crimson's position, and Drift retreats to its corner when within 8 tiles."
+
+[[rule]]
+number = 14
+pass = true
+source = "judge"
+evidence = "WAVE_SCHEDULE alternates scatter and chase (lines 182-189), and each enemy has its own corner scatterTarget. updateWaveTimers reverses enemy directions when the mode switches (lines 976-991)."
+
+[[rule]]
+number = 15
+pass = true
+source = "judge"
+evidence = "triggerFrightenedMode sets a timed frightened state (lines 775-787). Frightened enemies move at reduced speed (line 680), pick random directions (line 906), are drawn blue, and flash in the final 2 s (lines 1370-1378)."
+
+[[rule]]
+number = 16
+pass = true
+source = "judge"
+evidence = "Points are 200*2^(combo-1), capped at a combo of 4, giving 200/400/800/1600 (lines 1081-1082). Eaten enemies path home as eyes using distToPen, re-enter the pen and come back out after penTimer 0.7 (lines 1041-1056)."
+
+[[rule]]
+number = 17
+pass = true
+source = "judge"
+evidence = "chooseEnemyDirection runs only at tile centres and filters out the reverse direction unless it is the only way out (lines 898-903). Reversals otherwise happen only on mode changes (lines 783, 988)."
+
+[[rule]]
+number = 18
+pass = true
+source = "judge"
+evidence = "The game starts with 3 lives (line 485). A collision costs a life and starts a shrinking, spinning death animation (lines 1089-1094, 1295-1322). At 0 lives a 'Game Over' card shows the final score, and Enter/Space/tap restarts (lines 1603-1613, 593-596)."
+
+[[rule]]
+number = 19
+pass = true
+source = "judge"
+evidence = "Enemy speed rises with level (line 670) and frightenedDuration shrinks with level (line 457). startNextLevel sets levelBannerTimer, which draws 'Level N' (lines 502, 1617-1636), visible in 02-started.png."
+
+[[rule]]
+number = 20
+pass = true
+source = "judge"
+evidence = "checkBonusSpawn spawns a bonus at 25% and 65% of dots eaten (lines 789-801). Each bonus lasts 9 s (line 807) and gives 100-1000 points when picked up (lines 840-848)."
+
+[[rule]]
+number = 21
+pass = true
+source = "judge"
+evidence = "The HUD always shows score, high score and life icons (lines 1442-1501; all screenshots). The start screen shows the title and controls, as in 01-start.png."
+
+[[rule]]
+number = 22
+pass = true
+source = "judge"
+evidence = "Web Audio tones play for dots, pellets, eating an enemy and death (lines 265-292), and M toggles mute (lines 582-584). The AudioContext is created only in unlock(), which is called from input handlers (lines 230-240, 575)."
+
+[[rule]]
+number = 23
+pass = true
+source = "judge"
+evidence = "The hero's mouth opens and closes with mouthPhase while moving (lines 758, 1325-1328), and the sprite is rotated to face its direction (lines 1329-1334)."
+
+[[rule]]
+number = 24
+pass = true
+source = "judge"
+evidence = "A header comment lists the controls (lines 40-49), and the code is organised into commented sections."
+
+[[rule]]
+number = 25
+pass = true
+source = "play"
+evidence = "play.hook_shape: every field has an allowed value"
+
+[[check]]
+id = "static.no_storage"
+status = "pass"
+evidence = "not found in the code"
+
+[[check]]
+id = "static.no_external"
+status = "pass"
+evidence = "not found in the code"
+
+[[check]]
+id = "static.web_audio"
+status = "pass"
+evidence = "line 232: const AudioCtx = window.AudioContext || window.webkitAudioContext;"
+
+[[check]]
+id = "static.canvas"
+status = "pass"
+evidence = "line 37: <canvas id=\"gameCanvas\" aria-label=\"Nebula Runner maze-chase game\"></canvas>"
+
+[[check]]
+id = "smoke.loads"
+status = "pass"
+evidence = "no uncaught errors or blocked requests"
+
+[[check]]
+id = "smoke.draws"
+status = "pass"
+evidence = "start screen shows 9+ colours"
+
+[[check]]
+id = "smoke.reacts"
+status = "pass"
+evidence = "the picture changed after start and arrow input"
+
+[[check]]
+id = "play.hook_shape"
+status = "pass"
+evidence = "every field has an allowed value"
+
+[[check]]
+id = "play.start_to_playing"
+status = "pass"
+evidence = "screen went from \"start\" to \"playing\""
+
+[[check]]
+id = "play.pause"
+status = "pass"
+evidence = "after P: 'paused', after P again: 'playing'"
+
+[[check]]
+id = "play.moves"
+status = "pass"
+evidence = "hero went from tile (13, 26) to (12, 26) holding ArrowLeft"
+
+[[check]]
+id = "play.eats_dots"
+status = "pass"
+evidence = "dotsLeft went from 327 to 326"
+
+[[check]]
+id = "play.enemies_leave_pen"
+status = "pass"
+evidence = "enemy modes became ['scatter', 'pen', 'pen', 'pen']"

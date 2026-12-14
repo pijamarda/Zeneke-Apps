@@ -1,0 +1,227 @@
+# Written by evaluate_game_results. Values in meta.toml win over these in the gallery.
+evaluator_version = 1
+date = 2026-12-14
+prompt_version = 1
+judge_model = "claude-opus-5-5"
+judge_runner_version = "2.1.346 (Claude Code)"
+judge_cost_usd = 0.2804546
+judge_log = "/home/fgimenez/code/pijamarda-github/zeneke-apps/src/app/games/run-logs/pacman/judge-google-gemini-4-hydrogen-low-20261214-201658.jsonl"
+rules_total = 25
+rules_met = 16
+rules_unknown = 0
+outcome = "first-try"
+
+[[rule]]
+number = 1
+pass = true
+source = "static"
+evidence = "static.no_external: not found in the code"
+
+[[rule]]
+number = 2
+pass = true
+source = "static"
+evidence = "static.no_storage: not found in the code"
+
+[[rule]]
+number = 3
+pass = true
+source = "judge"
+evidence = "The title 'STARLIGHT CHOMP' (line 6) and the enemy names Blazer, Zapper, Mirror and Shybot (lines 202-205) are original. The maze layout at lines 69-106 differs from the arcade maze."
+
+[[rule]]
+number = 4
+pass = true
+source = "judge"
+evidence = "The canvas uses a logical size of 448x576 from a 28x36 grid of 16px tiles (lines 43-47). resizeCanvas scales it with Math.min to keep the aspect ratio and multiplies the backing store by devicePixelRatio (lines 52-62)."
+
+[[rule]]
+number = 5
+pass = false
+source = "play"
+evidence = "play.moves: the hero tile never changed while arrows were held"
+
+[[rule]]
+number = 6
+pass = false
+source = "judge"
+evidence = "Turn buffering through nextDir is written (lines 400-413), but the hero never moves in practice (play.moves failed, 03-moved.png), so no buffered turn is ever taken."
+
+[[rule]]
+number = 7
+pass = true
+source = "judge"
+evidence = "P or Escape toggles pause (lines 338-341), and 04-paused.png shows the 'PAUSED' overlay. The play.pause check passed."
+
+[[rule]]
+number = 8
+pass = true
+source = "judge"
+evidence = "The maze is defined as an array of strings in MAZE_TEMPLATE (lines 69-106), and every row is a left-right mirror, e.g. row 26 '#o..##.......  .......##..o#'."
+
+[[rule]]
+number = 9
+pass = false
+source = "judge"
+evidence = "Enemy movement uses delta time and snaps to tile centres (lines 551-576), but hero movement is broken: the hero stays stuck at spawn (play.moves failed, 03-moved.png)."
+
+[[rule]]
+number = 10
+pass = true
+source = "judge"
+evidence = "Row 17 has tunnel tiles marked 'T' with wrapping for the hero and enemies (lines 434-435, 557-558). Enemies move at speed*0.55 in the tunnel (line 547)."
+
+[[rule]]
+number = 11
+pass = false
+source = "play"
+evidence = "play.eats_dots: dotsLeft did not go down in 10 s of moving"
+
+[[rule]]
+number = 12
+pass = true
+source = "judge"
+evidence = "The 4 enemies have distinct colours and release delays of 0, 3, 6 and 9 seconds (lines 202-205). The play.enemies_leave_pen check passed, and 03-moved.png shows them leaving the pen one by one."
+
+[[rule]]
+number = 13
+pass = true
+source = "judge"
+evidence = "getEnemyTarget (lines 503-520) gives four strategies: direct chase, 4 tiles ahead of the hero, a vector based on Blazer's position, and Shybot, which retreats to its corner when within 8 tiles."
+
+[[rule]]
+number = 14
+pass = true
+source = "judge"
+evidence = "MODE_SCHEDULE alternates scatter and chase (lines 167-176). Scatter targets each enemy's own corner (line 497), and enemies reverse when the mode changes (lines 661-666)."
+
+[[rule]]
+number = 15
+pass = false
+source = "judge"
+evidence = "Frightened behaviour (blue, slower, random, flashing) is coded at lines 548, 589 and 767-768. It can only start when the hero eats a pellet, and the hero cannot move (play.moves and play.eats_dots failed), so it never happens."
+
+[[rule]]
+number = 16
+pass = false
+source = "judge"
+evidence = "Scores of 200, 400, 800 and 1600 and the return as eyes are coded (lines 676-682, 561-567). They depend on frightened mode, which cannot be reached because the hero never moves (play.moves failed)."
+
+[[rule]]
+number = 17
+pass = true
+source = "judge"
+evidence = "Enemies choose a direction only on reaching a new tile centre, and the opposite direction is excluded (lines 573-583). They reverse only on mode changes (lines 490, 664) or at a dead end."
+
+[[rule]]
+number = 18
+pass = true
+source = "judge"
+evidence = "Lives start at 3 (line 161). Touching a normal enemy sets the 'dying' screen with a shrinking-wedge animation (lines 684-686, 729-743). At 0 lives the GAME OVER overlay shows the final score and restart (lines 887-893). Enemies can still reach the stationary hero."
+
+[[rule]]
+number = 19
+pass = false
+source = "judge"
+evidence = "nextLevel raises enemy speed and shortens frightened time with a 'LEVEL N' banner (lines 228-229, 269-279). The level cannot be cleared because the hero cannot eat dots (play.eats_dots failed)."
+
+[[rule]]
+number = 20
+pass = false
+source = "judge"
+evidence = "The bonus appears after 70 and 170 dots are eaten (lines 457-466). Since the hero can never eat dots (play.eats_dots failed), the bonus never appears."
+
+[[rule]]
+number = 21
+pass = true
+source = "judge"
+evidence = "The score, session high score and life icons are drawn every frame (lines 802-822; see 02-started.png). 01-start.png shows the title and the controls."
+
+[[rule]]
+number = 22
+pass = true
+source = "judge"
+evidence = "Web Audio sounds for dot, pellet, eating an enemy and death are at lines 147-150. M mutes (lines 334-336), and the AudioContext is created only in input handlers through audio.init (lines 121-128, 332)."
+
+[[rule]]
+number = 23
+pass = false
+source = "judge"
+evidence = "Mouth animation and rotation to face the direction are coded (lines 438-440, 745-754). The hero never moves, so the animation is never seen; 02-started.png and 03-moved.png show a static hero."
+
+[[rule]]
+number = 24
+pass = true
+source = "judge"
+evidence = "A header comment lists the controls (lines 33-39), and the code is organised into commented sections."
+
+[[rule]]
+number = 25
+pass = true
+source = "play"
+evidence = "play.hook_shape: every field has an allowed value"
+
+[[check]]
+id = "static.no_storage"
+status = "pass"
+evidence = "not found in the code"
+
+[[check]]
+id = "static.no_external"
+status = "pass"
+evidence = "not found in the code"
+
+[[check]]
+id = "static.web_audio"
+status = "pass"
+evidence = "line 123: const AC = window.AudioContext || window.webkitAudioContext;"
+
+[[check]]
+id = "static.canvas"
+status = "pass"
+evidence = "line 31: <canvas id=\"game\"></canvas>"
+
+[[check]]
+id = "smoke.loads"
+status = "pass"
+evidence = "no uncaught errors or blocked requests"
+
+[[check]]
+id = "smoke.draws"
+status = "pass"
+evidence = "start screen shows 9+ colours"
+
+[[check]]
+id = "smoke.reacts"
+status = "pass"
+evidence = "the picture changed after start and arrow input"
+
+[[check]]
+id = "play.hook_shape"
+status = "pass"
+evidence = "every field has an allowed value"
+
+[[check]]
+id = "play.start_to_playing"
+status = "pass"
+evidence = "screen went from \"start\" to \"playing\""
+
+[[check]]
+id = "play.pause"
+status = "pass"
+evidence = "after P: 'paused', after P again: 'playing'"
+
+[[check]]
+id = "play.moves"
+status = "fail"
+evidence = "the hero tile never changed while arrows were held"
+
+[[check]]
+id = "play.eats_dots"
+status = "fail"
+evidence = "dotsLeft did not go down in 10 s of moving"
+
+[[check]]
+id = "play.enemies_leave_pen"
+status = "pass"
+evidence = "enemy modes became ['scatter', 'pen', 'pen', 'pen']"

@@ -1,0 +1,13 @@
+# Written by run_game_models. Fill in outcome, rules_met and note after playing it.
+name = "Gemini 4 Hydrogen (Low)"
+date = 2026-12-14
+prompt_version = 1
+runner = "agy"
+runner_version = "1.5.30"
+model = "gemini-4-hydrogen-low"
+api_seconds = 47
+output_tokens = 12203
+turns = 1
+thinking_tokens = 1197
+timeout_minutes = 45
+delivery = "file"

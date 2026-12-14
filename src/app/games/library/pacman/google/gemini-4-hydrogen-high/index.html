@@ -1,0 +1,1683 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Nebula Runner</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: radial-gradient(circle at 50% 35%, #111833 0%, #060812 75%, #03040a 100%);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+      color: #e6ecff;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    #gameCanvas {
+      display: block;
+      touch-action: none;
+      border-radius: 10px;
+      box-shadow: 0 0 36px rgba(60, 110, 255, 0.22), 0 12px 40px rgba(0, 0, 0, 0.75);
+      background: #060914;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="gameCanvas" aria-label="Nebula Runner maze-chase game"></canvas>
+
+  <script>
+    /*
+     * NEBULA RUNNER — Original Arcade Maze-Chase Game
+     *
+     * CONTROLS:
+     *   Arrow Keys / WASD  : Move (turns are buffered to the next valid junction)
+     *   Touch Swipe        : Set movement direction on touch screens
+     *   P / Escape         : Pause / Resume
+     *   M                  : Mute / Unmute synthesized sound effects
+     *   Enter / Space / Tap: Start game / Restart after Game Over
+     */
+
+    (() => {
+      "use strict";
+
+      // =========================================================================
+      // CONSTANTS & MAZE DATA
+      // =========================================================================
+
+      const COLS = 28;
+      const ROWS = 36;
+      const TILE = 16;
+      const LOGICAL_W = COLS * TILE; // 448
+      const LOGICAL_H = ROWS * TILE; // 576
+
+      // 28x36 symmetric maze layout:
+      // '#' wall, ' ' void/HUD, '.' small dot, 'o' power pellet,
+      // '_' open floor (no dot), 'T' tunnel (slows enemies),
+      // '-' pen gate, 'P' enemy pen interior
+      const MAZE_DATA = [
+        "                            ", // 00 HUD
+        "                            ", // 01 HUD
+        "                            ", // 02 HUD
+        "############################", // 03
+        "#......#............#......#", // 04
+        "#.####.#.##########.#.####.#", // 05
+        "#o####.#.##########.#.####o#", // 06
+        "#..........................#", // 07
+        "#.####.#.###.##.###.#.####.#", // 08
+        "#......#.#........#.#......#", // 09
+        "#.####.#.#.######.#.#.####.#", // 10
+        "#....#.#.#........#.#.#....#", // 11
+        "####.#.#.##########.#.#.####", // 12
+        "   #.#.#.##########.#.#.#   ", // 13
+        "   #.#.______________.#.#   ", // 14
+        "   #.#.##_###--###_##.#.#   ", // 15
+        "####.#.##_#PPPPPP#_##.#.####", // 16
+        "TTTT______#PPPPPP#______TTTT", // 17 Tunnel row
+        "####.#.##_########_##.#.####", // 18
+        "   #.#.______________.#.#   ", // 19
+        "   #.#.###.######.###.#.#   ", // 20
+        "####.#.###.######.###.#.####", // 21
+        "#......#............#......#", // 22
+        "#.####.#.###.##.###.#.####.#", // 23
+        "#o##...#.....##.....#...##o#", // 24
+        "#.##.#.###.######.###.#.##.#", // 25
+        "#....#...#...__...#...#....#", // 26 Hero spawn row
+        "###.##.#.#.######.#.#.##.###", // 27
+        "#...##.#.#...##...#.#.##...#", // 28
+        "#.####.#.###.##.###.#.####.#", // 29
+        "#..........#.##.#..........#", // 30
+        "#.########.#.##.#.########.#", // 31
+        "#..........................#", // 32
+        "############################", // 33
+        "                            ", // 34 HUD
+        "                            ", // 35 HUD
+      ];
+
+      const DIRS = {
+        up:    { dx:  0, dy: -1, opp: "down",  angle: -Math.PI / 2 },
+        down:  { dx:  0, dy:  1, opp: "up",    angle:  Math.PI / 2 },
+        left:  { dx: -1, dy:  0, opp: "right", angle:  Math.PI },
+        right: { dx:  1, dy:  0, opp: "left",  angle:  0 },
+        none:  { dx:  0, dy:  0, opp: "none",  angle:  0 },
+      };
+
+      // Tie-break preference order when choosing directions at junctions
+      const DIR_ORDER = ["up", "left", "down", "right"];
+
+      // Pen geometry
+      const PEN_EXIT_COL = 13;
+      const PEN_EXIT_ROW = 14;
+      const PEN_HOME_ROW = 16;
+
+      // Hero spawn (col 13, row 26)
+      const HERO_START = { x: 13.5, y: 26.5, facing: "left" };
+
+      // Bonus spawn (just below pen)
+      const BONUS_POS = { col: 13, row: 19, x: 14.0, y: 19.5 };
+
+      const BONUS_ITEMS = [
+        { name: "Star Shard",  points: 100,  color: "#ffd166", accent: "#fff3b0" },
+        { name: "Nebula Gem",  points: 300,  color: "#ff66cc", accent: "#ffc2eb" },
+        { name: "Pulsar Core", points: 500,  color: "#33eedd", accent: "#b8fff8" },
+        { name: "Nova Relic",  points: 700,  color: "#88ff44", accent: "#dcffb8" },
+        { name: "Astral Crown",points: 1000, color: "#ff9933", accent: "#ffe0b3" },
+      ];
+
+      // 4 distinct enemies with original names, colors, scatter corners, and release times
+      const ENEMY_SPECS = [
+        {
+          id: 0,
+          name: "Crimson",
+          color: "#ff3858",
+          accent: "#ff99aa",
+          scatterTarget: { col: 26, row: 3 },
+          homeX: 13.5,
+          homeY: 16.5,
+          baseDelay: 0.4,
+        },
+        {
+          id: 1,
+          name: "Pulse",
+          color: "#ff66cc",
+          accent: "#ffc4ec",
+          scatterTarget: { col: 1, row: 3 },
+          homeX: 12.5,
+          homeY: 16.5,
+          baseDelay: 2.8,
+        },
+        {
+          id: 2,
+          name: "Vector",
+          color: "#33e6cc",
+          accent: "#b5fff4",
+          scatterTarget: { col: 26, row: 33 },
+          homeX: 14.5,
+          homeY: 16.5,
+          baseDelay: 5.5,
+        },
+        {
+          id: 3,
+          name: "Drift",
+          color: "#ffaa22",
+          accent: "#ffe099",
+          scatterTarget: { col: 1, row: 33 },
+          homeX: 15.5,
+          homeY: 16.5,
+          baseDelay: 8.5,
+        },
+      ];
+
+      // Alternating scatter / chase wave durations (in seconds)
+      const WAVE_SCHEDULE = [
+        { mode: "scatter", duration: 7 },
+        { mode: "chase",   duration: 20 },
+        { mode: "scatter", duration: 7 },
+        { mode: "chase",   duration: 20 },
+        { mode: "scatter", duration: 5 },
+        { mode: "chase",   duration: 20 },
+      ];
+
+      // =========================================================================
+      // CANVAS & HIGH-DPI SCALING
+      // =========================================================================
+
+      const canvas = document.getElementById("gameCanvas");
+      const ctx = canvas.getContext("2d");
+
+      function resizeCanvas() {
+        const pad = 16;
+        const availW = Math.max(200, window.innerWidth - pad);
+        const availH = Math.max(260, window.innerHeight - pad);
+        const aspect = LOGICAL_W / LOGICAL_H;
+
+        let displayW = availW;
+        let displayH = displayW / aspect;
+        if (displayH > availH) {
+          displayH = availH;
+          displayW = displayH * aspect;
+        }
+
+        const dpr = window.devicePixelRatio || 1;
+        canvas.style.width = `${Math.floor(displayW)}px`;
+        canvas.style.height = `${Math.floor(displayH)}px`;
+        canvas.width = Math.round(displayW * dpr);
+        canvas.height = Math.round(displayH * dpr);
+      }
+
+      window.addEventListener("resize", resizeCanvas);
+      resizeCanvas();
+
+      // =========================================================================
+      // WEB AUDIO SYNTHESIZER (starts only after first user input)
+      // =========================================================================
+
+      const audio = {
+        ctx: null,
+        muted: false,
+        dotToggle: false,
+
+        unlock() {
+          if (!this.ctx) {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (AudioCtx) {
+              this.ctx = new AudioCtx();
+            }
+          }
+          if (this.ctx && this.ctx.state === "suspended") {
+            this.ctx.resume().catch(() => {});
+          }
+        },
+
+        toggleMute() {
+          this.muted = !this.muted;
+        },
+
+        tone(freqStart, freqEnd, duration, type, volume, delay = 0) {
+          if (this.muted || !this.ctx) return;
+          const now = this.ctx.currentTime + delay;
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = type;
+          osc.frequency.setValueAtTime(freqStart, now);
+          if (freqEnd !== freqStart) {
+            osc.frequency.exponentialRampToValueAtTime(Math.max(30, freqEnd), now + duration);
+          }
+          gain.gain.setValueAtTime(0.0001, now);
+          gain.gain.linearRampToValueAtTime(volume, now + 0.008);
+          gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + duration + 0.01);
+        },
+
+        playDot() {
+          this.dotToggle = !this.dotToggle;
+          const f = this.dotToggle ? 460 : 540;
+          this.tone(f, f * 0.9, 0.045, "triangle", 0.055);
+        },
+
+        playPellet() {
+          this.tone(280, 440, 0.09, "sine", 0.09, 0);
+          this.tone(440, 720, 0.11, "triangle", 0.09, 0.07);
+          this.tone(680, 960, 0.12, "sine", 0.08, 0.14);
+        },
+
+        playEatEnemy() {
+          this.tone(260, 920, 0.16, "sawtooth", 0.075, 0);
+          this.tone(520, 1240, 0.14, "sine", 0.075, 0.07);
+        },
+
+        playBonus() {
+          this.tone(523, 659, 0.08, "triangle", 0.08, 0);
+          this.tone(659, 784, 0.08, "triangle", 0.08, 0.07);
+          this.tone(784, 1046, 0.14, "sine", 0.09, 0.14);
+        },
+
+        playDeath() {
+          this.tone(580, 300, 0.22, "sawtooth", 0.09, 0);
+          this.tone(360, 180, 0.25, "sawtooth", 0.085, 0.2);
+          this.tone(220, 85,  0.35, "triangle", 0.09, 0.42);
+        },
+
+        playLevelClear() {
+          const notes = [440, 554, 659, 880];
+          notes.forEach((n, i) => {
+            this.tone(n, n * 1.02, 0.13, "triangle", 0.08, i * 0.09);
+          });
+        },
+      };
+
+      // =========================================================================
+      // GRID & PATHFINDING HELPERS
+      // =========================================================================
+
+      // Precompute shortest-step distance from every walkable tile to pen exit (13, 14)
+      // so eaten eyes always find the quickest route home without looping.
+      const distToPen = (() => {
+        const dist = Array.from({ length: ROWS }, () => Array(COLS).fill(Infinity));
+        const queue = [[PEN_EXIT_COL, PEN_EXIT_ROW]];
+        dist[PEN_EXIT_ROW][PEN_EXIT_COL] = 0;
+        let head = 0;
+
+        while (head < queue.length) {
+          const [c, r] = queue[head++];
+          const nextDist = dist[r][c] + 1;
+          for (const d of DIR_ORDER) {
+            const vec = DIRS[d];
+            let nc = c + vec.dx;
+            const nr = r + vec.dy;
+            if (nr < 0 || nr >= ROWS) continue;
+            if (nc < 0) nc = COLS - 1;
+            if (nc >= COLS) nc = 0;
+            const ch = MAZE_DATA[nr][nc];
+            if (ch !== "#" && ch !== " " && ch !== "P" && ch !== "-") {
+              if (dist[nr][nc] > nextDist) {
+                dist[nr][nc] = nextDist;
+                queue.push([nc, nr]);
+              }
+            }
+          }
+        }
+        return dist;
+      })();
+
+      function wrapCol(c) {
+        if (c < 0) return COLS - 1;
+        if (c >= COLS) return 0;
+        return c;
+      }
+
+      function wrapX(x) {
+        let nx = x % COLS;
+        if (nx < 0) nx += COLS;
+        return nx;
+      }
+
+      function clampTileCol(x) {
+        return Math.max(0, Math.min(COLS - 1, Math.floor(wrapX(x))));
+      }
+
+      function clampTileRow(y) {
+        return Math.max(0, Math.min(ROWS - 1, Math.floor(y)));
+      }
+
+      function isWalkableForHero(grid, col, row) {
+        if (row < 0 || row >= ROWS) return false;
+        const c = wrapCol(col);
+        const ch = grid[row][c];
+        return ch === "." || ch === "o" || ch === "_" || ch === "T";
+      }
+
+      function isWalkableForEnemy(grid, col, row, mode) {
+        if (row < 0 || row >= ROWS) return false;
+        const c = wrapCol(col);
+        const ch = grid[row][c];
+        if (ch === "." || ch === "o" || ch === "_" || ch === "T") return true;
+        if (mode === "eaten" && (ch === "-" || ch === "P")) return true;
+        return false;
+      }
+
+      function canHeroMove(grid, col, row, dir) {
+        if (dir === "none") return false;
+        const v = DIRS[dir];
+        return isWalkableForHero(grid, col + v.dx, row + v.dy);
+      }
+
+      // =========================================================================
+      // GAME STATE
+      // =========================================================================
+
+      const state = {
+        screen: "start", // "start" | "playing" | "paused" | "dying" | "levelclear" | "gameover"
+        score: 0,
+        highScore: 0,
+        lives: 3,
+        level: 1,
+        totalDots: 0,
+        dotsLeft: 0,
+        dotsEaten: 0,
+        grid: [],
+
+        // Wave & power-up timers
+        waveIndex: 0,
+        waveTimer: WAVE_SCHEDULE[0].duration,
+        globalMode: WAVE_SCHEDULE[0].mode,
+        frightenedTimer: 0,
+        frightenedDuration: 8.0,
+        eatCombo: 0,
+
+        // State animation / banner timers
+        stateTimer: 0,
+        levelBannerTimer: 0,
+        elapsed: 0,
+
+        // Bonus item state
+        bonus: {
+          active: false,
+          timer: 0,
+          item: BONUS_ITEMS[0],
+          spawnedFirst: false,
+          spawnedSecond: false,
+        },
+
+        // Floating score popups
+        popups: [],
+
+        hero: {
+          x: HERO_START.x,
+          y: HERO_START.y,
+          dir: "none",
+          nextDir: "none",
+          facing: HERO_START.facing,
+          mouthPhase: 0,
+        },
+
+        enemies: [],
+      };
+
+      function buildLevelGrid() {
+        let total = 0;
+        const grid = MAZE_DATA.map((rowStr) => {
+          const chars = rowStr.split("");
+          for (const ch of chars) {
+            if (ch === "." || ch === "o") total++;
+          }
+          return chars;
+        });
+        state.grid = grid;
+        state.totalDots = total;
+        state.dotsLeft = total;
+        state.dotsEaten = 0;
+      }
+
+      function resetEntitiesForRound() {
+        state.hero.x = HERO_START.x;
+        state.hero.y = HERO_START.y;
+        state.hero.dir = "none";
+        state.hero.nextDir = "none";
+        state.hero.facing = HERO_START.facing;
+        state.hero.mouthPhase = 0;
+
+        state.waveIndex = 0;
+        state.globalMode = WAVE_SCHEDULE[0].mode;
+        state.waveTimer = WAVE_SCHEDULE[0].duration;
+        state.frightenedTimer = 0;
+        state.frightenedDuration = Math.max(2.0, 8.0 - (state.level - 1) * 0.85);
+        state.eatCombo = 0;
+
+        state.bonus.active = false;
+        state.bonus.timer = 0;
+
+        const delayScale = Math.max(0.4, 1 - (state.level - 1) * 0.1);
+        state.enemies = ENEMY_SPECS.map((spec, idx) => ({
+          id: spec.id,
+          name: spec.name,
+          color: spec.color,
+          accent: spec.accent,
+          scatterTarget: spec.scatterTarget,
+          homeX: spec.homeX,
+          homeY: spec.homeY,
+          x: spec.homeX,
+          y: spec.homeY,
+          dir: idx % 2 === 0 ? "up" : "down",
+          mode: "pen",
+          penTimer: spec.baseDelay * delayScale,
+          exitingPen: false,
+          enteringPen: false,
+        }));
+      }
+
+      function startNewGame() {
+        state.score = 0;
+        state.lives = 3;
+        state.level = 1;
+        state.popups = [];
+        state.bonus.spawnedFirst = false;
+        state.bonus.spawnedSecond = false;
+        buildLevelGrid();
+        resetEntitiesForRound();
+        state.levelBannerTimer = 1.6;
+        state.screen = "playing";
+      }
+
+      function startNextLevel() {
+        state.level += 1;
+        state.popups = [];
+        state.bonus.spawnedFirst = false;
+        state.bonus.spawnedSecond = false;
+        buildLevelGrid();
+        resetEntitiesForRound();
+        state.levelBannerTimer = 1.6;
+        state.screen = "playing";
+      }
+
+      // Initialize start screen state immediately
+      buildLevelGrid();
+      resetEntitiesForRound();
+
+      function syncPublicGameState() {
+        window.gameState = {
+          screen: state.screen,
+          score: state.score,
+          highScore: state.highScore,
+          lives: state.lives,
+          level: state.level,
+          dotsLeft: state.dotsLeft,
+          hero: {
+            col: clampTileCol(state.hero.x),
+            row: clampTileRow(state.hero.y),
+            dir: state.hero.dir,
+          },
+          enemies: state.enemies.map((e) => ({
+            col: clampTileCol(e.x),
+            row: clampTileRow(e.y),
+            mode: e.mode,
+          })),
+        };
+      }
+
+      syncPublicGameState();
+
+      // =========================================================================
+      // INPUT HANDLING (Keyboard + Touch Swipe + Click/Tap)
+      // =========================================================================
+
+      const KEY_TO_DIR = {
+        ArrowUp: "up",
+        KeyW: "up",
+        ArrowDown: "down",
+        KeyS: "down",
+        ArrowLeft: "left",
+        KeyA: "left",
+        ArrowRight: "right",
+        KeyD: "right",
+      };
+
+      function queueDirection(dir) {
+        if (state.screen !== "playing") return;
+        const hero = state.hero;
+        // Immediate 180-degree reversal in corridor
+        if (hero.dir !== "none" && dir === DIRS[hero.dir].opp) {
+          hero.dir = dir;
+          hero.facing = dir;
+          hero.nextDir = "none";
+          return;
+        }
+        // Pressing current direction cancels any queued perpendicular turn
+        if (dir === hero.dir) {
+          hero.nextDir = "none";
+          return;
+        }
+        hero.nextDir = dir;
+      }
+
+      function togglePause() {
+        if (state.screen === "playing") {
+          state.screen = "paused";
+        } else if (state.screen === "paused") {
+          state.screen = "playing";
+        }
+      }
+
+      window.addEventListener("keydown", (e) => {
+        audio.unlock();
+
+        const code = e.code;
+        if (code in KEY_TO_DIR || code === "Space" || code === "ArrowUp" || code === "ArrowDown" || code === "ArrowLeft" || code === "ArrowRight") {
+          e.preventDefault();
+        }
+
+        if (code === "KeyM") {
+          audio.toggleMute();
+          return;
+        }
+
+        if (code === "KeyP" || code === "Escape") {
+          e.preventDefault();
+          togglePause();
+          return;
+        }
+
+        if (state.screen === "start" || state.screen === "gameover") {
+          if (code === "Enter" || code === "Space") {
+            startNewGame();
+            return;
+          }
+        }
+
+        if (code in KEY_TO_DIR) {
+          queueDirection(KEY_TO_DIR[code]);
+        }
+      });
+
+      // Touch swipe & tap controls
+      let touchStartX = 0;
+      let touchStartY = 0;
+      let touchMoved = false;
+
+      canvas.addEventListener("touchstart", (e) => {
+        audio.unlock();
+        e.preventDefault();
+        if (e.touches.length > 0) {
+          touchStartX = e.touches[0].clientX;
+          touchStartY = e.touches[0].clientY;
+          touchMoved = false;
+        }
+      }, { passive: false });
+
+      canvas.addEventListener("touchmove", (e) => {
+        e.preventDefault();
+        if (e.touches.length === 0) return;
+        const dx = e.touches[0].clientX - touchStartX;
+        const dy = e.touches[0].clientY - touchStartY;
+        const threshold = 18;
+        if (Math.abs(dx) >= threshold || Math.abs(dy) >= threshold) {
+          touchMoved = true;
+          if (Math.abs(dx) > Math.abs(dy)) {
+            queueDirection(dx > 0 ? "right" : "left");
+          } else {
+            queueDirection(dy > 0 ? "down" : "up");
+          }
+          // Reset origin so continuous swiping feels natural
+          touchStartX = e.touches[0].clientX;
+          touchStartY = e.touches[0].clientY;
+        }
+      }, { passive: false });
+
+      canvas.addEventListener("touchend", (e) => {
+        e.preventDefault();
+        if (!touchMoved) {
+          if (state.screen === "start" || state.screen === "gameover") {
+            startNewGame();
+          } else if (state.screen === "paused") {
+            togglePause();
+          }
+        }
+      }, { passive: false });
+
+      canvas.addEventListener("mousedown", () => {
+        audio.unlock();
+        if (state.screen === "start" || state.screen === "gameover") {
+          startNewGame();
+        } else if (state.screen === "paused") {
+          togglePause();
+        }
+      });
+
+      // =========================================================================
+      // MOVEMENT & AI LOGIC (Frame-rate independent, tile-centered)
+      // =========================================================================
+
+      const EPS = 1e-5;
+
+      function getHeroSpeed() {
+        return Math.min(9.6, 7.8 + (state.level - 1) * 0.22);
+      }
+
+      function getEnemyBaseSpeed() {
+        return Math.min(9.3, 6.8 + (state.level - 1) * 0.42);
+      }
+
+      function getEnemySpeed(enemy) {
+        if (enemy.mode === "eaten") return 13.5;
+        const base = getEnemyBaseSpeed();
+        const col = clampTileCol(enemy.x);
+        const row = clampTileRow(enemy.y);
+        const inTunnel = state.grid[row][col] === "T";
+        if (enemy.mode === "frightened") {
+          return inTunnel ? base * 0.45 : base * 0.58;
+        }
+        return inTunnel ? base * 0.55 : base;
+      }
+
+      // Advance an entity along grid corridors, stepping cleanly from tile center to tile center.
+      function stepGridEntity(entity, distance, onAtCenter) {
+        let remaining = distance;
+        let safety = 0;
+
+        while (remaining > EPS && safety++ < 8) {
+          entity.x = wrapX(entity.x);
+          const col = clampTileCol(entity.x);
+          const row = clampTileRow(entity.y);
+          const cx = col + 0.5;
+          const cy = row + 0.5;
+          const atCenter = Math.abs(entity.x - cx) < EPS && Math.abs(entity.y - cy) < EPS;
+
+          if (atCenter) {
+            entity.x = cx;
+            entity.y = cy;
+            const shouldContinue = onAtCenter(col, row);
+            if (!shouldContinue || entity.dir === "none") {
+              break;
+            }
+          }
+
+          if (entity.dir === "none") break;
+          const v = DIRS[entity.dir];
+
+          // Compute exact distance to the upcoming tile center along current axis
+          let distToCenter = 1.0;
+          if (v.dx > 0) {
+            distToCenter = entity.x < cx - EPS ? (cx - entity.x) : (cx + 1 - entity.x);
+          } else if (v.dx < 0) {
+            distToCenter = entity.x > cx + EPS ? (entity.x - cx) : (entity.x - (cx - 1));
+          } else if (v.dy > 0) {
+            distToCenter = entity.y < cy - EPS ? (cy - entity.y) : (cy + 1 - entity.y);
+          } else if (v.dy < 0) {
+            distToCenter = entity.y > cy + EPS ? (entity.y - cy) : (entity.y - (cy - 1));
+          }
+
+          const step = Math.min(remaining, Math.max(distToCenter, EPS));
+          entity.x = wrapX(entity.x + v.dx * step);
+          entity.y += v.dy * step;
+
+          // Snap cleanly if landed on a tile center
+          const ncol = clampTileCol(entity.x);
+          const nrow = clampTileRow(entity.y);
+          if (Math.abs(entity.x - (ncol + 0.5)) < EPS) entity.x = ncol + 0.5;
+          if (Math.abs(entity.y - (nrow + 0.5)) < EPS) entity.y = nrow + 0.5;
+
+          remaining -= step;
+        }
+      }
+
+      function updateHero(dt) {
+        const hero = state.hero;
+        const speed = getHeroSpeed();
+
+        stepGridEntity(hero, speed * dt, (col, row) => {
+          // Take buffered turn if valid at this junction/corner
+          if (hero.nextDir !== "none" && canHeroMove(state.grid, col, row, hero.nextDir)) {
+            hero.dir = hero.nextDir;
+            hero.facing = hero.dir;
+            hero.nextDir = "none";
+          }
+
+          if (hero.dir === "none" || !canHeroMove(state.grid, col, row, hero.dir)) {
+            hero.dir = "none";
+            return false;
+          }
+
+          hero.facing = hero.dir;
+          return true;
+        });
+
+        if (hero.dir !== "none") {
+          hero.mouthPhase += dt * 15;
+        }
+
+        consumeCurrentTile();
+      }
+
+      function addPopup(x, y, text, color) {
+        state.popups.push({ x, y, text, color, timer: 1.0 });
+      }
+
+      function addScore(pts) {
+        state.score += pts;
+        if (state.score > state.highScore) {
+          state.highScore = state.score;
+        }
+      }
+
+      function triggerFrightenedMode() {
+        state.frightenedTimer = state.frightenedDuration;
+        state.eatCombo = 0;
+
+        for (const enemy of state.enemies) {
+          if (enemy.mode === "scatter" || enemy.mode === "chase") {
+            enemy.mode = "frightened";
+            if (enemy.dir !== "none") {
+              enemy.dir = DIRS[enemy.dir].opp;
+            }
+          }
+        }
+      }
+
+      function checkBonusSpawn() {
+        if (state.bonus.active) return;
+        const firstThresh = Math.floor(state.totalDots * 0.25);
+        const secondThresh = Math.floor(state.totalDots * 0.65);
+
+        if (!state.bonus.spawnedFirst && state.dotsEaten >= firstThresh) {
+          state.bonus.spawnedFirst = true;
+          spawnBonus();
+        } else if (!state.bonus.spawnedSecond && state.dotsEaten >= secondThresh) {
+          state.bonus.spawnedSecond = true;
+          spawnBonus();
+        }
+      }
+
+      function spawnBonus() {
+        const idx = Math.min(state.level - 1, BONUS_ITEMS.length - 1);
+        state.bonus.item = BONUS_ITEMS[idx];
+        state.bonus.active = true;
+        state.bonus.timer = 9.0;
+      }
+
+      function consumeCurrentTile() {
+        const col = clampTileCol(state.hero.x);
+        const row = clampTileRow(state.hero.y);
+        const ch = state.grid[row][col];
+
+        if (ch === "." || ch === "o") {
+          state.grid[row][col] = "_";
+          state.dotsLeft -= 1;
+          state.dotsEaten += 1;
+
+          if (ch === ".") {
+            addScore(10);
+            audio.playDot();
+          } else {
+            addScore(50);
+            audio.playPellet();
+            triggerFrightenedMode();
+          }
+
+          checkBonusSpawn();
+
+          if (state.dotsLeft <= 0) {
+            state.dotsLeft = 0;
+            state.screen = "levelclear";
+            state.stateTimer = 1.7;
+            audio.playLevelClear();
+          }
+        }
+
+        // Check bonus item pickup
+        if (state.bonus.active) {
+          const dist = Math.hypot(state.hero.x - BONUS_POS.x, state.hero.y - BONUS_POS.y);
+          if (dist < 0.65) {
+            const pts = state.bonus.item.points;
+            addScore(pts);
+            addPopup(BONUS_POS.x, BONUS_POS.y - 0.3, `+${pts}`, state.bonus.item.color);
+            state.bonus.active = false;
+            audio.playBonus();
+          }
+        }
+      }
+
+      // Compute chase target tile for each of the 4 distinct enemy personalities
+      function getChaseTarget(enemy) {
+        const hCol = clampTileCol(state.hero.x);
+        const hRow = clampTileRow(state.hero.y);
+        const fVec = DIRS[state.hero.facing] || DIRS.left;
+
+        switch (enemy.id) {
+          case 0: // Crimson: targets hero directly
+            return { col: hCol, row: hRow };
+
+          case 1: // Pulse: aims 4 tiles ahead of hero
+            return { col: hCol + fVec.dx * 4, row: hRow + fVec.dy * 4 };
+
+          case 2: { // Vector: uses Crimson's position + point 2 tiles ahead of hero
+            const pivotCol = hCol + fVec.dx * 2;
+            const pivotRow = hRow + fVec.dy * 2;
+            const cCol = clampTileCol(state.enemies[0].x);
+            const cRow = clampTileRow(state.enemies[0].y);
+            return {
+              col: 2 * pivotCol - cCol,
+              row: 2 * pivotRow - cRow,
+            };
+          }
+
+          case 3: // Drift: chases when far (> 8 tiles), retreats to corner when close
+          default: {
+            const eCol = clampTileCol(enemy.x);
+            const eRow = clampTileRow(enemy.y);
+            const dist = Math.hypot(eCol - hCol, eRow - hRow);
+            if (dist > 8) {
+              return { col: hCol, row: hRow };
+            }
+            return enemy.scatterTarget;
+          }
+        }
+      }
+
+      function chooseEnemyDirection(enemy, col, row) {
+        const valid = [];
+        for (const d of DIR_ORDER) {
+          const v = DIRS[d];
+          if (isWalkableForEnemy(state.grid, col + v.dx, row + v.dy, enemy.mode)) {
+            valid.push(d);
+          }
+        }
+
+        // Never reverse on their own unless forced
+        const opp = enemy.dir !== "none" ? DIRS[enemy.dir].opp : "none";
+        const choices = valid.filter((d) => d !== opp);
+        const candidates = choices.length > 0 ? choices : valid;
+        if (candidates.length === 0) return "none";
+        if (candidates.length === 1) return candidates[0];
+
+        if (enemy.mode === "frightened") {
+          return candidates[Math.floor(Math.random() * candidates.length)];
+        }
+
+        if (enemy.mode === "eaten") {
+          let bestDir = candidates[0];
+          let bestDist = Infinity;
+          for (const d of candidates) {
+            const v = DIRS[d];
+            const nc = wrapCol(col + v.dx);
+            const nr = row + v.dy;
+            const dPen = distToPen[nr][nc];
+            if (dPen < bestDist) {
+              bestDist = dPen;
+              bestDir = d;
+            }
+          }
+          return bestDir;
+        }
+
+        // Scatter or Chase: pick candidate closest to target tile
+        const target = enemy.mode === "scatter" ? enemy.scatterTarget : getChaseTarget(enemy);
+        let bestDir = candidates[0];
+        let bestDistSq = Infinity;
+        for (const d of candidates) {
+          const v = DIRS[d];
+          const nc = col + v.dx;
+          const nr = row + v.dy;
+          const distSq = (nc - target.col) ** 2 + (nr - target.row) ** 2;
+          if (distSq < bestDistSq) {
+            bestDistSq = distSq;
+            bestDir = d;
+          }
+        }
+        return bestDir;
+      }
+
+      function moveTowardPoint(entity, targetX, targetY, step) {
+        const dx = targetX - entity.x;
+        const dy = targetY - entity.y;
+        const dist = Math.hypot(dx, dy);
+        if (dist <= step) {
+          entity.x = targetX;
+          entity.y = targetY;
+          return true;
+        }
+        entity.x += (dx / dist) * step;
+        entity.y += (dy / dist) * step;
+        if (Math.abs(dx) > Math.abs(dy)) {
+          entity.dir = dx > 0 ? "right" : "left";
+        } else {
+          entity.dir = dy > 0 ? "down" : "up";
+        }
+        return false;
+      }
+
+      function updateWaveTimers(dt) {
+        if (state.frightenedTimer > 0) {
+          state.frightenedTimer -= dt;
+          if (state.frightenedTimer <= 0) {
+            state.frightenedTimer = 0;
+            state.eatCombo = 0;
+            for (const enemy of state.enemies) {
+              if (enemy.mode === "frightened") {
+                enemy.mode = state.globalMode;
+              }
+            }
+          }
+          return;
+        }
+
+        state.waveTimer -= dt;
+        if (state.waveTimer <= 0) {
+          state.waveIndex = (state.waveIndex + 1) % WAVE_SCHEDULE.length;
+          const nextWave = WAVE_SCHEDULE[state.waveIndex];
+          state.globalMode = nextWave.mode;
+          state.waveTimer = nextWave.duration;
+
+          // Reverse direction on scatter <-> chase transition
+          for (const enemy of state.enemies) {
+            if (enemy.mode === "scatter" || enemy.mode === "chase") {
+              enemy.mode = state.globalMode;
+              if (enemy.dir !== "none") {
+                enemy.dir = DIRS[enemy.dir].opp;
+              }
+            }
+          }
+        }
+      }
+
+      function updateEnemy(enemy, dt) {
+        // 1. Inside central pen (bobbing or exiting through gate)
+        if (enemy.mode === "pen") {
+          if (!enemy.exitingPen) {
+            enemy.penTimer -= dt;
+            // Bob gently inside pen
+            const bobSpeed = 2.4;
+            if (enemy.dir === "up") {
+              enemy.y -= bobSpeed * dt;
+              if (enemy.y <= 16.25) {
+                enemy.y = 16.25;
+                enemy.dir = "down";
+              }
+            } else {
+              enemy.y += bobSpeed * dt;
+              if (enemy.y >= 17.25) {
+                enemy.y = 17.25;
+                enemy.dir = "up";
+              }
+            }
+            if (enemy.penTimer <= 0) {
+              enemy.exitingPen = true;
+            }
+            return;
+          }
+
+          // Exiting pen: align horizontally to gate col 13 (x = 13.5), then move up to row 14 (y = 14.5)
+          const exitX = PEN_EXIT_COL + 0.5;
+          const exitY = PEN_EXIT_ROW + 0.5;
+          const exitSpeed = 4.2 * dt;
+
+          if (Math.abs(enemy.x - exitX) > 0.02) {
+            moveTowardPoint(enemy, exitX, enemy.y, exitSpeed);
+          } else {
+            enemy.x = exitX;
+            const arrived = moveTowardPoint(enemy, exitX, exitY, exitSpeed);
+            if (arrived) {
+              enemy.exitingPen = false;
+              enemy.mode = state.frightenedTimer > 1.0 ? "frightened" : state.globalMode;
+              enemy.dir = chooseEnemyDirection(enemy, PEN_EXIT_COL, PEN_EXIT_ROW);
+            }
+          }
+          return;
+        }
+
+        // 2. Eaten eyes descending into pen after reaching gate entrance
+        if (enemy.mode === "eaten" && enemy.enteringPen) {
+          const step = 9.0 * dt;
+          const homeX = enemy.homeX;
+          const homeY = PEN_HOME_ROW + 0.5;
+
+          if (Math.abs(enemy.y - homeY) > 0.02 && Math.abs(enemy.x - (PEN_EXIT_COL + 0.5)) < 0.05) {
+            moveTowardPoint(enemy, PEN_EXIT_COL + 0.5, homeY, step);
+          } else {
+            const arrived = moveTowardPoint(enemy, homeX, homeY, step);
+            if (arrived) {
+              enemy.enteringPen = false;
+              enemy.mode = "pen";
+              enemy.exitingPen = false;
+              enemy.penTimer = 0.7;
+              enemy.dir = "up";
+            }
+          }
+          return;
+        }
+
+        // 3. Normal grid traversal (scatter / chase / frightened / eaten approaching gate)
+        const speed = getEnemySpeed(enemy);
+        stepGridEntity(enemy, speed * dt, (col, row) => {
+          if (enemy.mode === "eaten" && col === PEN_EXIT_COL && row === PEN_EXIT_ROW) {
+            enemy.enteringPen = true;
+            return false;
+          }
+          enemy.dir = chooseEnemyDirection(enemy, col, row);
+          return enemy.dir !== "none";
+        });
+      }
+
+      function checkCollisions() {
+        for (const enemy of state.enemies) {
+          if (enemy.mode === "pen" || enemy.mode === "eaten") continue;
+          let dx = Math.abs(state.hero.x - enemy.x);
+          if (dx > COLS / 2) dx = COLS - dx;
+          const dist = Math.hypot(dx, state.hero.y - enemy.y);
+          if (dist < 0.56) {
+            if (enemy.mode === "frightened") {
+              state.eatCombo = Math.min(4, state.eatCombo + 1);
+              const pts = 200 * (2 ** (state.eatCombo - 1));
+              addScore(pts);
+              addPopup(enemy.x, enemy.y - 0.35, `+${pts}`, "#66f2ff");
+              enemy.mode = "eaten";
+              enemy.enteringPen = false;
+              audio.playEatEnemy();
+            } else {
+              // Caught by active enemy
+              state.lives -= 1;
+              state.screen = "dying";
+              state.stateTimer = 1.15;
+              state.bonus.active = false;
+              audio.playDeath();
+              return;
+            }
+          }
+        }
+      }
+
+      // =========================================================================
+      // MAIN UPDATE LOOP
+      // =========================================================================
+
+      function update(dt) {
+        state.elapsed += dt;
+
+        // Update floating popups
+        for (let i = state.popups.length - 1; i >= 0; i--) {
+          state.popups[i].y -= dt * 1.1;
+          state.popups[i].timer -= dt;
+          if (state.popups[i].timer <= 0) {
+            state.popups.splice(i, 1);
+          }
+        }
+
+        if (state.screen === "playing") {
+          if (state.levelBannerTimer > 0) {
+            state.levelBannerTimer = Math.max(0, state.levelBannerTimer - dt);
+          }
+
+          if (state.bonus.active) {
+            state.bonus.timer -= dt;
+            if (state.bonus.timer <= 0) {
+              state.bonus.active = false;
+            }
+          }
+
+          updateWaveTimers(dt);
+          updateHero(dt);
+
+          if (state.screen === "playing") {
+            for (const enemy of state.enemies) {
+              updateEnemy(enemy, dt);
+            }
+            checkCollisions();
+          }
+        } else if (state.screen === "dying") {
+          state.stateTimer -= dt;
+          if (state.stateTimer <= 0) {
+            if (state.lives <= 0) {
+              state.lives = 0;
+              state.screen = "gameover";
+            } else {
+              resetEntitiesForRound();
+              state.screen = "playing";
+            }
+          }
+        } else if (state.screen === "levelclear") {
+          state.stateTimer -= dt;
+          if (state.stateTimer <= 0) {
+            startNextLevel();
+          }
+        }
+      }
+
+      // =========================================================================
+      // RENDERING
+      // =========================================================================
+
+      function isWallTile(col, row) {
+        if (row < 0 || row >= ROWS || col < 0 || col >= COLS) return false;
+        return state.grid[row][col] === "#";
+      }
+
+      function drawMaze() {
+        const levelFlash =
+          state.screen === "levelclear" && Math.floor(state.stateTimer * 8) % 2 === 0;
+        const wallFill = levelFlash ? "#1d356b" : "#0c1430";
+        const wallStroke = levelFlash ? "#99d6ff" : "#3a6dff";
+        const wallHighlight = levelFlash ? "#ffffff" : "#70a5ff";
+
+        for (let r = 0; r < ROWS; r++) {
+          for (let c = 0; c < COLS; c++) {
+            const ch = state.grid[r][c];
+            const px = c * TILE;
+            const py = r * TILE;
+
+            if (ch === "#") {
+              ctx.fillStyle = wallFill;
+              ctx.fillRect(px, py, TILE, TILE);
+
+              const up = isWallTile(c, r - 1);
+              const down = isWallTile(c, r + 1);
+              const left = isWallTile(c - 1, r);
+              const right = isWallTile(c + 1, r);
+
+              ctx.lineWidth = 2;
+              ctx.strokeStyle = wallStroke;
+              ctx.beginPath();
+              if (!up)    { ctx.moveTo(px + 1, py + 1); ctx.lineTo(px + TILE - 1, py + 1); }
+              if (!down)  { ctx.moveTo(px + 1, py + TILE - 1); ctx.lineTo(px + TILE - 1, py + TILE - 1); }
+              if (!left)  { ctx.moveTo(px + 1, py + 1); ctx.lineTo(px + 1, py + TILE - 1); }
+              if (!right) { ctx.moveTo(px + TILE - 1, py + 1); ctx.lineTo(px + TILE - 1, py + TILE - 1); }
+              ctx.stroke();
+
+              ctx.lineWidth = 0.8;
+              ctx.strokeStyle = wallHighlight;
+              ctx.beginPath();
+              if (!up)    { ctx.moveTo(px + 2, py + 2.5); ctx.lineTo(px + TILE - 2, py + 2.5); }
+              if (!down)  { ctx.moveTo(px + 2, py + TILE - 2.5); ctx.lineTo(px + TILE - 2, py + TILE - 2.5); }
+              if (!left)  { ctx.moveTo(px + 2.5, py + 2); ctx.lineTo(px + 2.5, py + TILE - 2); }
+              if (!right) { ctx.moveTo(px + TILE - 2.5, py + 2); ctx.lineTo(px + TILE - 2.5, py + TILE - 2); }
+              ctx.stroke();
+            } else if (ch === "-") {
+              // Pen laser barrier
+              ctx.fillStyle = "rgba(255, 102, 204, 0.25)";
+              ctx.fillRect(px, py + 5, TILE, 6);
+              ctx.fillStyle = "#ff77d9";
+              ctx.fillRect(px, py + 7, TILE, 2);
+            } else if (ch === "T") {
+              // Subtle speed-dampening tunnel floor tint
+              ctx.fillStyle = "rgba(40, 80, 180, 0.14)";
+              ctx.fillRect(px, py, TILE, TILE);
+            } else if (ch === ".") {
+              ctx.fillStyle = "#f2e7c9";
+              ctx.beginPath();
+              ctx.arc(px + TILE / 2, py + TILE / 2, 2.2, 0, Math.PI * 2);
+              ctx.fill();
+            } else if (ch === "o") {
+              const pulse = 4.6 + Math.sin(state.elapsed * 6.5) * 1.1;
+              ctx.save();
+              ctx.fillStyle = "rgba(255, 209, 102, 0.25)";
+              ctx.beginPath();
+              ctx.arc(px + TILE / 2, py + TILE / 2, pulse + 2.5, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.fillStyle = "#ffd166";
+              ctx.beginPath();
+              ctx.arc(px + TILE / 2, py + TILE / 2, pulse, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.fillStyle = "#ffffff";
+              ctx.beginPath();
+              ctx.arc(px + TILE / 2 - 1.2, py + TILE / 2 - 1.2, pulse * 0.35, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.restore();
+            }
+          }
+        }
+      }
+
+      function drawBonusItem() {
+        if (!state.bonus.active) return;
+        const { item, timer } = state.bonus;
+        // Blink gently in final 2 seconds before disappearing
+        if (timer < 2.0 && Math.floor(timer * 10) % 2 === 0) return;
+
+        const px = BONUS_POS.x * TILE;
+        const py = BONUS_POS.y * TILE + Math.sin(state.elapsed * 5) * 1.5;
+
+        ctx.save();
+        ctx.translate(px, py);
+        ctx.rotate(Math.sin(state.elapsed * 2.5) * 0.15);
+
+        // Outer glow
+        ctx.fillStyle = item.color;
+        ctx.globalAlpha = 0.25;
+        ctx.beginPath();
+        ctx.arc(0, 0, 9.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.globalAlpha = 1;
+
+        // Diamond crystal shape
+        ctx.fillStyle = item.color;
+        ctx.beginPath();
+        ctx.moveTo(0, -7);
+        ctx.lineTo(6.5, 0);
+        ctx.lineTo(0, 7);
+        ctx.lineTo(-6.5, 0);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.fillStyle = item.accent;
+        ctx.beginPath();
+        ctx.moveTo(0, -4);
+        ctx.lineTo(3, 0);
+        ctx.lineTo(0, 4);
+        ctx.lineTo(-3, 0);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.restore();
+      }
+
+      function drawWrapped(xTiles, yTiles, drawAtPixel) {
+        const px = xTiles * TILE;
+        const py = yTiles * TILE;
+        drawAtPixel(px, py);
+        if (xTiles < 1.0) drawAtPixel(px + LOGICAL_W, py);
+        if (xTiles > COLS - 1.0) drawAtPixel(px - LOGICAL_W, py);
+      }
+
+      function drawHero() {
+        const hero = state.hero;
+
+        if (state.screen === "dying") {
+          const progress = 1 - Math.max(0, state.stateTimer / 1.15);
+          const px = hero.x * TILE;
+          const py = hero.y * TILE;
+          ctx.save();
+          ctx.translate(px, py);
+          const scale = Math.max(0, 1 - progress * 0.9);
+          ctx.scale(scale, scale);
+          ctx.rotate((DIRS[hero.facing]?.angle || 0) + progress * Math.PI * 2.5);
+          const mouth = 0.2 + progress * (Math.PI - 0.2);
+          ctx.fillStyle = "#ffd166";
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.arc(0, 0, 7.2, mouth, Math.PI * 2 - mouth);
+          ctx.closePath();
+          ctx.fill();
+
+          // Burst sparks
+          ctx.fillStyle = "#fff3b0";
+          for (let i = 0; i < 6; i++) {
+            const a = (i / 6) * Math.PI * 2;
+            const r = 4 + progress * 14;
+            ctx.beginPath();
+            ctx.arc(Math.cos(a) * r, Math.sin(a) * r, 1.5 * (1 - progress), 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.restore();
+          return;
+        }
+
+        const mouthOpen =
+          hero.dir === "none"
+            ? 0.22
+            : 0.08 + (0.5 + 0.5 * Math.sin(hero.mouthPhase)) * 0.65;
+        const angle = (DIRS[hero.facing] || DIRS.left).angle;
+
+        drawWrapped(hero.x, hero.y, (px, py) => {
+          ctx.save();
+          ctx.translate(px, py);
+          ctx.rotate(angle);
+
+          // Soft energy halo
+          ctx.fillStyle = "rgba(255, 209, 102, 0.22)";
+          ctx.beginPath();
+          ctx.arc(0, 0, 9.2, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Hero body (animated chomping star-orb)
+          ctx.fillStyle = "#ffd166";
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.arc(0, 0, 7.2, mouthOpen, Math.PI * 2 - mouthOpen);
+          ctx.closePath();
+          ctx.fill();
+
+          // Inner warm core highlight
+          ctx.fillStyle = "#ffeaa7";
+          ctx.beginPath();
+          ctx.arc(-1.2, -1.8, 2.2, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Directional eye (stays on upper side relative to forward direction)
+          const eyeY = hero.facing === "left" ? 3.2 : -3.2;
+          ctx.fillStyle = "#0a0e1f";
+          ctx.beginPath();
+          ctx.arc(1.5, eyeY, 1.4, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.restore();
+        });
+      }
+
+      function drawEnemy(enemy) {
+        const isFrightened = enemy.mode === "frightened";
+        const isEaten = enemy.mode === "eaten";
+        const flashSoon = isFrightened && state.frightenedTimer <= 2.0;
+        const flashWhite = flashSoon && Math.floor(state.frightenedTimer * 9) % 2 === 0;
+
+        let bodyColor = enemy.color;
+        let crestColor = enemy.accent;
+        if (isFrightened) {
+          bodyColor = flashWhite ? "#e8f2ff" : "#2246d8";
+          crestColor = flashWhite ? "#ff5577" : "#7aa2ff";
+        }
+
+        drawWrapped(enemy.x, enemy.y, (px, py) => {
+          ctx.save();
+          ctx.translate(px, py);
+
+          if (!isEaten) {
+            // Plasma sentinel dome + animated hover skirt
+            const wave = Math.sin(state.elapsed * 12 + enemy.id * 1.5);
+            ctx.fillStyle = bodyColor;
+            ctx.beginPath();
+            ctx.arc(0, -1, 6.8, Math.PI, 0, false);
+            ctx.lineTo(6.8, 5.5 + wave * 0.8);
+            ctx.lineTo(3.4, 3.8 - wave * 0.8);
+            ctx.lineTo(0, 6.0 + wave * 0.8);
+            ctx.lineTo(-3.4, 3.8 - wave * 0.8);
+            ctx.lineTo(-6.8, 5.5 + wave * 0.8);
+            ctx.closePath();
+            ctx.fill();
+
+            // Little glowing antenna crest
+            ctx.fillStyle = crestColor;
+            ctx.fillRect(-1, -9.2, 2, 2.2);
+          }
+
+          if (isFrightened) {
+            // Alarmed eyes + wavy mouth
+            const eyeColor = flashWhite ? "#ff4466" : "#ffffff";
+            ctx.fillStyle = eyeColor;
+            ctx.fillRect(-3.5, -2.5, 2, 2);
+            ctx.fillRect(1.5, -2.5, 2, 2);
+
+            ctx.strokeStyle = eyeColor;
+            ctx.lineWidth = 1.2;
+            ctx.beginPath();
+            ctx.moveTo(-4, 2);
+            ctx.lineTo(-2, 0.8);
+            ctx.lineTo(0, 2);
+            ctx.lineTo(2, 0.8);
+            ctx.lineTo(4, 2);
+            ctx.stroke();
+          } else {
+            // Expressive eyes looking in movement direction
+            const v = DIRS[enemy.dir] || DIRS.up;
+            const lookX = v.dx * 1.3;
+            const lookY = v.dy * 1.3;
+
+            ctx.fillStyle = "#ffffff";
+            ctx.beginPath();
+            ctx.arc(-2.6, -1.4, 2.2, 0, Math.PI * 2);
+            ctx.arc(2.6, -1.4, 2.2, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.fillStyle = isEaten ? "#33e6cc" : "#0b1433";
+            ctx.beginPath();
+            ctx.arc(-2.6 + lookX, -1.4 + lookY, 1.15, 0, Math.PI * 2);
+            ctx.arc(2.6 + lookX, -1.4 + lookY, 1.15, 0, Math.PI * 2);
+            ctx.fill();
+          }
+
+          ctx.restore();
+        });
+      }
+
+      function drawHUD() {
+        // Top HUD (rows 0..2: y = 0..48)
+        ctx.fillStyle = "#060914";
+        ctx.fillRect(0, 0, LOGICAL_W, TILE * 3);
+
+        ctx.font = "bold 11px ui-monospace, Menlo, Consolas, monospace";
+        ctx.textBaseline = "top";
+
+        ctx.textAlign = "left";
+        ctx.fillStyle = "#7a94cc";
+        ctx.fillText("SCORE", 14, 7);
+        ctx.fillStyle = "#ffffff";
+        ctx.font = "bold 16px ui-monospace, Menlo, Consolas, monospace";
+        ctx.fillText(String(state.score).padStart(5, "0"), 14, 22);
+
+        ctx.textAlign = "center";
+        ctx.font = "bold 11px ui-monospace, Menlo, Consolas, monospace";
+        ctx.fillStyle = "#7a94cc";
+        ctx.fillText("HIGH SCORE", LOGICAL_W / 2, 7);
+        ctx.fillStyle = "#ffd166";
+        ctx.font = "bold 16px ui-monospace, Menlo, Consolas, monospace";
+        ctx.fillText(String(state.highScore).padStart(5, "0"), LOGICAL_W / 2, 22);
+
+        ctx.textAlign = "right";
+        ctx.font = "bold 11px ui-monospace, Menlo, Consolas, monospace";
+        ctx.fillStyle = "#7a94cc";
+        ctx.fillText(audio.muted ? "MUTED" : "LEVEL", LOGICAL_W - 14, 7);
+        ctx.fillStyle = audio.muted ? "#ff6b81" : "#5ce1e6";
+        ctx.font = "bold 16px ui-monospace, Menlo, Consolas, monospace";
+        ctx.fillText(String(state.level), LOGICAL_W - 14, 22);
+
+        // Bottom HUD (rows 34..35: y = 544..576)
+        const footerY = TILE * 34;
+        ctx.fillStyle = "#060914";
+        ctx.fillRect(0, footerY, LOGICAL_W, TILE * 2);
+
+        // Lives icons
+        ctx.textAlign = "left";
+        ctx.textBaseline = "middle";
+        ctx.font = "bold 11px ui-monospace, Menlo, Consolas, monospace";
+        ctx.fillStyle = "#7a94cc";
+        ctx.fillText("LIVES", 14, footerY + 16);
+
+        for (let i = 0; i < state.lives; i++) {
+          const lx = 66 + i * 20;
+          const ly = footerY + 16;
+          ctx.fillStyle = "#ffd166";
+          ctx.beginPath();
+          ctx.moveTo(lx, ly);
+          ctx.arc(lx, ly, 6.2, 0.4, Math.PI * 2 - 0.4);
+          ctx.closePath();
+          ctx.fill();
+        }
+
+        // Controls hint & current bonus icon
+        ctx.textAlign = "right";
+        ctx.fillStyle = "#6c80ad";
+        ctx.font = "11px ui-monospace, Menlo, Consolas, monospace";
+        ctx.fillText("[P] Pause   [M] Mute", LOGICAL_W - 14, footerY + 16);
+      }
+
+      function drawPopups() {
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.font = "bold 12px ui-monospace, Menlo, Consolas, monospace";
+        for (const p of state.popups) {
+          ctx.save();
+          ctx.globalAlpha = Math.max(0, Math.min(1, p.timer * 1.4));
+          ctx.fillStyle = p.color;
+          ctx.fillText(p.text, p.x * TILE, p.y * TILE);
+          ctx.restore();
+        }
+      }
+
+      function roundRectPath(x, y, w, h, r) {
+        ctx.beginPath();
+        ctx.moveTo(x + r, y);
+        ctx.lineTo(x + w - r, y);
+        ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+        ctx.lineTo(x + w, y + h - r);
+        ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+        ctx.lineTo(x + r, y + h);
+        ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+        ctx.lineTo(x, y + r);
+        ctx.quadraticCurveTo(x, y, x + r, y);
+        ctx.closePath();
+      }
+
+      function drawOverlayCard(title, titleColor, lines, footerText) {
+        ctx.save();
+        ctx.fillStyle = "rgba(4, 7, 18, 0.84)";
+        ctx.fillRect(0, TILE * 3, LOGICAL_W, LOGICAL_H - TILE * 5);
+
+        const cardW = 356;
+        const cardH = 310;
+        const cardX = (LOGICAL_W - cardW) / 2;
+        const cardY = (LOGICAL_H - cardH) / 2 - 6;
+
+        ctx.fillStyle = "#0d1530";
+        ctx.strokeStyle = "#3a6dff";
+        ctx.lineWidth = 2;
+        roundRectPath(cardX, cardY, cardW, cardH, 12);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+
+        ctx.fillStyle = titleColor;
+        ctx.font = "bold 28px ui-monospace, Menlo, Consolas, monospace";
+        ctx.fillText(title, LOGICAL_W / 2, cardY + 44);
+
+        ctx.font = "13px ui-monospace, Menlo, Consolas, monospace";
+        lines.forEach((line, idx) => {
+          ctx.fillStyle = line.color || "#dbe6ff";
+          ctx.fillText(line.text, LOGICAL_W / 2, cardY + 95 + idx * 26);
+        });
+
+        if (footerText) {
+          const pulse = 0.65 + 0.35 * Math.sin(state.elapsed * 5);
+          ctx.globalAlpha = pulse;
+          ctx.fillStyle = "#ffd166";
+          ctx.font = "bold 14px ui-monospace, Menlo, Consolas, monospace";
+          ctx.fillText(footerText, LOGICAL_W / 2, cardY + cardH - 32);
+        }
+
+        ctx.restore();
+      }
+
+      function drawOverlays() {
+        if (state.screen === "start") {
+          drawOverlayCard(
+            "NEBULA RUNNER",
+            "#5ce1e6",
+            [
+              { text: "Collect all energy dots & avoid Sentinels!", color: "#ffd166" },
+              { text: "CONTROLS", color: "#8fb0ff" },
+              { text: "Arrows / WASD  : Move (turn buffering)", color: "#e6ecff" },
+              { text: "Touch Swipe    : Set direction", color: "#e6ecff" },
+              { text: "P / Escape     : Pause", color: "#e6ecff" },
+              { text: "M              : Mute / Unmute Audio", color: "#e6ecff" },
+            ],
+            "PRESS ENTER, SPACE OR TAP TO START"
+          );
+          return;
+        }
+
+        if (state.screen === "paused") {
+          drawOverlayCard(
+            "Paused",
+            "#ffd166",
+            [
+              { text: `Level ${state.level}   •   Score ${state.score}`, color: "#e6ecff" },
+              { text: `Dots Remaining: ${state.dotsLeft}`, color: "#8fb0ff" },
+              { text: "Press P or Escape to resume", color: "#dbe6ff" },
+            ],
+            "TAP OR PRESS P TO RESUME"
+          );
+          return;
+        }
+
+        if (state.screen === "gameover") {
+          drawOverlayCard(
+            "Game Over",
+            "#ff4d6d",
+            [
+              { text: `Final Score: ${state.score}`, color: "#ffffff" },
+              { text: `High Score:  ${state.highScore}`, color: "#ffd166" },
+              { text: `Reached Level ${state.level}`, color: "#8fb0ff" },
+            ],
+            "PRESS ENTER, SPACE OR TAP TO RESTART"
+          );
+          return;
+        }
+
+        if (state.screen === "playing" && state.levelBannerTimer > 0) {
+          ctx.save();
+          ctx.globalAlpha = Math.min(1, state.levelBannerTimer * 2);
+          ctx.fillStyle = "rgba(8, 13, 30, 0.85)";
+          ctx.strokeStyle = "#5ce1e6";
+          ctx.lineWidth = 2;
+          const bw = 160;
+          const bh = 38;
+          const bx = (LOGICAL_W - bw) / 2;
+          const by = 21 * TILE - 10;
+          roundRectPath(bx, by, bw, bh, 8);
+          ctx.fill();
+          ctx.stroke();
+
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillStyle = "#5ce1e6";
+          ctx.font = "bold 18px ui-monospace, Menlo, Consolas, monospace";
+          ctx.fillText(`Level ${state.level}`, LOGICAL_W / 2, by + bh / 2);
+          ctx.restore();
+        }
+      }
+
+      function render() {
+        const scaleX = canvas.width / LOGICAL_W;
+        const scaleY = canvas.height / LOGICAL_H;
+        ctx.setTransform(scaleX, 0, 0, scaleY, 0, 0);
+
+        ctx.fillStyle = "#060914";
+        ctx.fillRect(0, 0, LOGICAL_W, LOGICAL_H);
+
+        drawMaze();
+        drawBonusItem();
+        drawHero();
+        if (state.screen !== "dying") {
+          for (const enemy of state.enemies) {
+            drawEnemy(enemy);
+          }
+        }
+        drawPopups();
+        drawHUD();
+        drawOverlays();
+      }
+
+      // =========================================================================
+      // FRAME LOOP
+      // =========================================================================
+
+      let lastTimestamp = performance.now();
+
+      function frame(now) {
+        const rawDt = (now - lastTimestamp) / 1000;
+        lastTimestamp = now;
+        const dt = Math.min(Math.max(rawDt, 0), 0.05);
+
+        update(dt);
+        syncPublicGameState();
+        render();
+
+        requestAnimationFrame(frame);
+      }
+
+      requestAnimationFrame(frame);
+    })();
+  </script>
+</body>
+</html>
