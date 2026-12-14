@@ -168,12 +168,16 @@ class ConfigTests(SimpleTestCase):
         game_dir = Path(settings.BASE_DIR) / 'games' / 'library' / 'arkanoid'
         runs = runner.load_runs(game_dir)
         self.assertTrue(runs)
-        self.assertTrue(all(r.runner == 'claude' and r.vendor == 'anthropic' for r in runs))
+        for r in runs:
+            expected = ('agy', 'google') if r.batch == 'google' else ('claude', 'anthropic')
+            self.assertEqual((r.runner, r.vendor), expected, r.slug)
 
     def test_shipped_pacman_runs_batches(self):
         game_dir = Path(settings.BASE_DIR) / 'games' / 'library' / 'pacman'
         runs = runner.load_runs(game_dir)
-        self.assertTrue(all(r.runner == 'claude' and r.vendor == 'anthropic' for r in runs))
+        for r in runs:
+            expected = ('agy', 'google') if r.batch == 'google' else ('claude', 'anthropic')
+            self.assertEqual((r.runner, r.vendor), expected, r.slug)
         for batch in ('b1', 'b2', 'b3', 'b4'):
             models = [r.model for r in runner.select_runs(runs, batch=batch)]
             self.assertTrue(models, batch)
@@ -343,7 +347,7 @@ class PickAndWriteTests(SimpleTestCase):
         self.assertEqual(sorted(p.name for p in target.iterdir()), ['index.html', 'meta.toml'])
 
 
-class CommandTests(LibraryFixture):
+class CommandFixture(LibraryFixture):
     def setUp(self):
         super().setUp()
         self.game_dir = self.root / 'tetris'
@@ -382,6 +386,8 @@ class CommandTests(LibraryFixture):
             return []
         return [json.loads(line) for line in self.record.read_text().splitlines()]
 
+
+class CommandTests(CommandFixture):
     def test_list_runs_nothing(self):
         self.set_scenario(**{'*': clean_step()})
         out, _ = self.call('--list')
@@ -554,3 +560,192 @@ class CommandTests(LibraryFixture):
         for game in ('pong', 'arkanoid', '..'):  # arkanoid fixture has no runs.toml
             with self.subTest(game=game), self.assertRaises(CommandError):
                 call_command('run_game_models', game, stdout=io.StringIO())
+
+
+# ---------------------------------------------------------------------------
+# agy (Antigravity CLI) runner
+# ---------------------------------------------------------------------------
+
+CONVERSATION = 'a46e0c1f-2b3d-4e5f-9a8b-7c6d5e4f3a2b'
+
+
+def agy_init(model='gemini-x'):
+    return {'event': 'init', 'conversation_id': CONVERSATION, 'init': {
+        'cwd': '.', 'tools': ['view_file', 'write_to_file', 'run_command', 'search_web'],
+        'permission_mode': 'request-review', 'model': model}}
+
+
+def agy_tool(index, name, **params):
+    return [
+        {'event': 'step_update', 'step_update': {
+            'conversation_id': CONVERSATION, 'step_index': index, 'state': 'ACTIVE',
+            'step_type': 'tool', 'tool_name': name}},
+        {'event': 'step_update', 'step_update': {
+            'conversation_id': CONVERSATION, 'step_index': index, 'state': 'DONE',
+            'step_type': 'tool', 'tool_name': name,
+            'tool_info': {'name': name, 'parameters': params, 'output': 'ok'}}},
+    ]
+
+
+def agy_response(index, seconds, text='Done.'):
+    return {'event': 'step_update', 'step_update': {
+        'conversation_id': CONVERSATION, 'step_index': index, 'state': 'DONE',
+        'step_type': 'agent_response', 'text_delta': text, 'duration_seconds': seconds,
+        'usage': {'output_tokens': 10}}}
+
+
+def agy_result(status='SUCCESS', text='Done.', denied=None, error=None):
+    result = {'conversation_id': CONVERSATION, 'status': status, 'response': text,
+              'duration_seconds': 300.4, 'num_turns': 4,
+              'usage': {'input_tokens': 900, 'output_tokens': 21000, 'thinking_tokens': 5000,
+                        'cache_read_tokens': 0, 'total_tokens': 21900}}
+    if denied:
+        result['denied_actions'] = denied
+    if error:
+        result['error'] = error
+    return {'event': 'result', 'result': result}
+
+
+def agy_clean_step(html=GAME_HTML):
+    return {'files': {'index.html': html}, 'events': [
+        agy_init(), agy_response(1, 40.2),
+        *agy_tool(2, 'write_to_file', TargetFile='index.html', CodeContent=html),
+        agy_response(3, 12.1), agy_result(),
+    ]}
+
+
+class AgyCommandTests(SimpleTestCase):
+    def test_command_line(self):
+        run = runner.RunSpec(model='gemini-4-hydrogen-high', slug='gemini-4-hydrogen-high',
+                             vendor='google', runner='agy')
+        argv, env, stdin = runner.agy_command(run, '/bin/agy', 'Blocks.\n')
+        self.assertEqual(argv[:2], ['/bin/agy', '-p'])
+        self.assertEqual(argv[2], f'Blocks.\n\n{runner.SAVE_INSTRUCTION}\n')
+        self.assertEqual(argv[argv.index('--model') + 1], 'gemini-4-hydrogen-high')
+        self.assertEqual(argv[argv.index('--mode') + 1], 'accept-edits')
+        self.assertEqual(argv[argv.index('--output-format') + 1], 'stream-json')
+        self.assertIn('--sandbox', argv)
+        self.assertNotIn('--dangerously-skip-permissions', argv)
+        self.assertEqual((env, stdin), ({}, ''))
+
+
+class AgyLogTests(SimpleTestCase):
+    def setUp(self):
+        self.workdir = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.workdir, ignore_errors=True)
+
+    def parse(self, *events):
+        return runner.parse_agy_log([json.dumps(e) for e in events] + ['junk', ''])
+
+    def audit(self, log):
+        spec = runner.RUNNERS['agy']
+        return runner.audit(log, self.workdir, spec['allowed_tools'], paths=spec['paths'],
+                            check_init_tools=spec['check_init_tools'])
+
+    def test_success_and_stats(self):
+        log = self.parse(*agy_clean_step()['events'])
+        self.assertFalse(log.is_error)
+        self.assertEqual([c.name for c in log.tool_calls], ['write_to_file'])  # one call per step
+        self.assertEqual(log.final_text, 'Done.')
+        self.assertEqual(log.stats(), {'api_seconds': 52, 'output_tokens': 21000, 'thinking_tokens': 5000,
+                                       'turns': 4, 'cost_usd': None, 'served_model': None})
+        self.assertEqual(self.audit(log), [])
+
+    def test_falls_back_to_run_duration(self):
+        log = self.parse(agy_init(), agy_result())
+        self.assertEqual(log.stats()['api_seconds'], 300)
+
+    def test_error_status(self):
+        log = self.parse(agy_init(), agy_result(status='ERROR', error='quota exhausted'))
+        self.assertTrue(log.is_error)
+        self.assertEqual(log.error_text, 'quota exhausted')
+        self.assertTrue(self.parse(agy_init()).is_error)
+
+    def test_audit_rejects_commands_outside_paths_and_denied_actions(self):
+        cases = {
+            'command': agy_tool(2, 'run_command', CommandLine='ls ..'),
+            'outside': agy_tool(2, 'view_file', AbsolutePath='/etc/passwd'),
+            'dotdot': agy_tool(2, 'view_file', AbsolutePath=str(self.workdir / '..' / 'x.html')),
+            'no path': agy_tool(2, 'write_to_file', CodeContent='x'),
+            'other conversation': agy_tool(2, 'view_file', AbsolutePath=str(
+                Path.home() / '.gemini' / 'antigravity' / 'brain' / 'f0e1d2c3-other-conversation' / 't.md')),
+        }
+        for label, events in cases.items():
+            with self.subTest(label):
+                self.assertTrue(self.audit(self.parse(agy_init(), *events, agy_result())))
+        denied = self.parse(agy_init(), agy_result(denied=[{'action': 'command', 'display_name': 'RunCommand'}]))
+        self.assertEqual(self.audit(denied), ['the runner refused an action: RunCommand'])
+
+    def test_own_conversation_notes_allowed(self):
+        notes = Path.home() / '.gemini' / 'antigravity' / 'brain' / CONVERSATION / 'task.md'
+        log = self.parse(agy_init(), *agy_tool(2, 'write_to_file', TargetFile=str(notes)), agy_result())
+        self.assertEqual(self.audit(log), [])
+
+    def test_preflight(self):
+        home = self.workdir
+        self.assertEqual(runner.agy_preflight(home), [])
+        (home / '.gemini' / 'config').mkdir(parents=True)
+        (home / '.gemini' / 'GEMINI.md').write_text('Always use tabs.')
+        (home / '.gemini' / 'config' / 'mcp_config.json').write_text('{"mcpServers": {"github": {}}}')
+        (home / '.agents' / 'skills' / 'x').mkdir(parents=True)
+        self.assertEqual(len(runner.agy_preflight(home)), 3)
+        (home / '.gemini' / 'config' / 'mcp_config.json').write_text('{"mcpServers": {}}')
+        self.assertEqual(len(runner.agy_preflight(home)), 2)
+
+
+class AgyRunCommandTests(CommandFixture):
+    """A runs.toml mixing claude and agy runs, with the fake script for both CLIs."""
+
+    def setUp(self):
+        super().setUp()
+        (self.game_dir / 'runs.toml').write_text(RUNS_TOML + '''
+[[run]]
+runner = "agy"
+vendor = "google"
+model = "gemini-g"
+slug = "gemini-g"
+name = "Gemini G"
+batch = "g"
+''')
+        preflight = mock.patch.dict(runner.RUNNERS['agy'], {'preflight': lambda: ['GEMINI.md exists']})
+        preflight.start()
+        self.addCleanup(preflight.stop)
+
+    def call(self, *args, expect_error=False):
+        return super().call('--agy-bin', str(self.bin), *args, expect_error=expect_error)
+
+    def test_agy_run_saved_under_google(self):
+        self.set_scenario(**{'gemini-g': agy_clean_step()})
+        out, _ = self.call('--batch', 'g')
+        self.assertIn('warning: GEMINI.md exists', out)
+        result_dir = self.game_dir / 'google' / 'gemini-g'
+        self.assertEqual((result_dir / 'index.html').read_text(), GAME_HTML)
+        meta = tomllib.loads((result_dir / 'meta.toml').read_text())
+        self.assertEqual(meta['runner'], 'agy')
+        self.assertEqual(meta['model'], 'gemini-g')
+        self.assertEqual(meta['api_seconds'], 52)
+        self.assertEqual(meta['output_tokens'], 21000)
+        self.assertEqual(meta['thinking_tokens'], 5000)
+        self.assertEqual(meta['turns'], 4)
+        for absent in ('cost_usd', 'served_model', 'max_output_tokens', 'outcome'):
+            self.assertNotIn(absent, meta)
+        self.assertEqual(meta['timeout_minutes'], 1)
+        call = self.records()[0]
+        self.assertEqual(call['stdin'], '')
+        self.assertIn('Blocks.', call['argv'][1])
+        self.assertEqual(call['cwd_files'], [])
+
+    def test_agy_denied_action_is_contaminated(self):
+        step = agy_clean_step()
+        step['events'][-1] = agy_result(denied=[{'action': 'command', 'display_name': 'RunCommand'}])
+        self.set_scenario(**{'gemini-g': step})
+        out, err = self.call('--batch', 'g', expect_error=True)
+        self.assertIn('contaminated', out)
+        self.assertFalse((self.game_dir / 'google').exists())
+
+    def test_agy_runner_error_stops_batch(self):
+        self.set_scenario(**{'gemini-g': {'events': [agy_init(), agy_result(status='ERROR', error='quota')],
+                                          'exit': 1}})
+        out, err = self.call('--batch', 'g', expect_error=True)
+        self.assertIn('quota', out)
+        self.assertFalse((self.game_dir / 'google').exists())
