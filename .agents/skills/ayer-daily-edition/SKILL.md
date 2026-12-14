@@ -1,0 +1,163 @@
+---
+name: ayer-daily-edition
+description: >-
+  Generate and publish a daily illustrated news edition for Ayer (/ayer/) in
+  Zeneke-Apps. Use for daily Antigravity /schedule runs (08:00 Europe/Madrid) or
+  when manually generating or backfilling a specific date's edition.
+---
+
+# Ayer Daily Edition Generator
+
+Generate one cohesive multi-story illustration of yesterday's top global news
+using Antigravity's built-in web search and `generate_image` (Nano Banana 3),
+write `image.webp` (or `image.png`) and `meta.toml` under
+`src/app/ayer/library/<YYYY>/<MM>/<DD>/`, validate it, and push directly to
+`main` so GitHub Actions deploys it automatically.
+
+## Inputs
+
+- **Event date** (`YYYY-MM-DD`): defaults to **yesterday in `Europe/Madrid`**.
+  If the user explicitly requests a different date (for a backfill or test),
+  use that date instead.
+
+## Steps
+
+1. **Determine the target event date and sync `main`**:
+
+   Compute yesterday's date in `Europe/Madrid`:
+   ```sh
+   python3 -c "import datetime, zoneinfo; d = datetime.datetime.now(zoneinfo.ZoneInfo('Europe/Madrid')).date() - datetime.timedelta(days=1); print(d.isoformat())"
+   ```
+
+   Ensure the repository is on an up-to-date, clean `main` branch:
+   ```sh
+   git fetch origin main
+   git checkout main
+   git pull --ff-only origin main
+   ```
+
+2. **Check idempotency**:
+
+   Compute the target folder `src/app/ayer/library/<YYYY>/<MM>/<DD>/`.
+   If that folder already contains `meta.toml` and either `image.webp` or
+   `image.png` (and no explicit overwrite was requested), **stop cleanly**
+   without modifying files or committing, and report that the edition already
+   exists.
+
+3. **Record start timestamp**:
+
+   Capture the Unix timestamp in seconds before starting web research:
+   ```sh
+   python3 -c "import time; print(int(time.time()))"
+   ```
+
+4. **Research yesterday's 3–5 biggest global news stories (in English)**:
+
+   - Run live web searches (`google_search`) targeting `<Month> <Day>, <Year>`
+     across major world events, science/space, technology/AI, culture/cinema,
+     economy/markets, and major sports/milestones.
+   - Select **3 to 5 genuinely significant, verified stories** that occurred or
+     broke on the target event date.
+   - For each story, record:
+     - `headline` (concise English headline)
+     - `summary` (1–3 crisp sentences in English)
+     - `visual` (one sentence describing *where* and *how* the story appears in
+       the illustration)
+     - `source_name` (publication name, e.g. `Reuters`, `BBC`, `AP News`)
+     - `source_url` (a real, verified `https://` URL from search results)
+
+5. **Compose the multi-story prompt and generate the illustration**:
+
+   - Write one cohesive, rich **English** prompt weaving all 3–5 selected
+     stories into a single editorial illustration (think *The New Yorker* /
+     illustrated magazine cover or detailed panoramic scene — e.g., a space
+     discovery glowing in the upper sky, a financial milestone rendered as a
+     playful visual metaphor in the mid-ground, a cultural tribute in the
+     foreground).
+   - **Tone & safety rules**:
+     - Keep every scene tasteful and non-explicit.
+     - Depict sad, tragic, or sensitive news (such as the passing of a notable
+       person, disasters, or conflicts) **symbolically and respectfully** (for
+       example, a warm spotlight on an empty director's chair or a quiet floral
+       tribute), never with graphic violence or disturbing imagery.
+     - Avoid asking for dense text overlays or newspaper paragraphs inside the
+       artwork (minimal symbolic labels only if needed).
+   - Generate the image with `generate_image` using `AspectRatio: "16:9"` and
+     `ImageName: "ayer_<YYYY>_<MM>_<DD>"`.
+   - Inspect the generated image with `view_file` to verify quality and that
+     all selected stories are visibly represented without garbled text or
+     undesired artifacts. Regenerate once if clearly broken.
+
+6. **Save compressed image and measure elapsed time**:
+
+   Create `src/app/ayer/library/<YYYY>/<MM>/<DD>/` and convert the generated
+   PNG artifact to WebP (`quality=85`, max width 1600 px) using `uvx` so no
+   runtime dependency is added to `src/pyproject.toml`:
+   ```sh
+   uvx --with pillow python -c "from PIL import Image; import sys; im = Image.open(sys.argv[1]); im.thumbnail((1600, 1600)); im.save(sys.argv[2], 'WEBP', quality=85, method=6)" "<artifact_png_path>" "src/app/ayer/library/<YYYY>/<MM>/<DD>/image.webp"
+   ```
+   If `uvx --with pillow` is unavailable (for example, offline), copy the PNG
+   directly to `src/app/ayer/library/<YYYY>/<MM>/<DD>/image.png`.
+
+   Capture the end Unix timestamp and compute `duration_seconds = end - start`.
+
+7. **Estimate rough API-equivalent cost and tokens, then write `meta.toml`**:
+
+   Because Antigravity runs on account quota without exposing raw per-turn
+   token telemetry, compute transparent rough estimates:
+   - `tokens_estimated`: estimate total text tokens across search queries,
+     summarized snippets, prompt drafting, and `meta.toml` output (roughly
+     `chars / 4`, typically `4000`–`10000` tokens for a daily run).
+   - `cost_usd_estimated`: published Dec 2026 API-equivalent rate for one
+     Nano Banana 3 image (`$0.034` at 1K / `$0.050` at 2K) plus estimated text
+     and thinking tokens (typically `$0.05`–`$0.08` total, rounded to 2–3
+     decimals).
+
+   Write `src/app/ayer/library/<YYYY>/<MM>/<DD>/meta.toml`:
+   ```toml
+   title = "Short cohesive title for the day's edition"
+   generated_at = "<UTC ISO-8601 timestamp, e.g. 2026-12-14T07:05:12Z>"
+   image_model = "Nano Banana 3"
+   agent_model = "Antigravity"
+   image_aspect_ratio = "16:9"
+   duration_seconds = 68
+   cost_usd_estimated = 0.06
+   tokens_estimated = 6500
+   image_prompt = """
+   <exact prompt passed to generate_image>
+   """
+
+   [[story]]
+   headline = "..."
+   summary = "..."
+   visual = "..."
+   source_name = "..."
+   source_url = "https://..."
+   ```
+
+8. **Validate and test before pushing**:
+
+   Run both commands from `src/app`:
+   ```sh
+   uv run --project .. python manage.py validate_ayer --date <YYYY-MM-DD>
+   uv run --project .. python manage.py test ayer
+   ```
+   Fix any validation or test failures before committing.
+
+9. **Commit and push straight to `main`**:
+
+   ```sh
+   git add src/app/ayer/library/<YYYY>/<MM>/<DD>/
+   git commit -m "feat(ayer): add <YYYY-MM-DD> daily edition"
+   git fetch origin main
+   git rebase origin/main
+   git push origin main
+   ```
+   Do **not** force-push. If push fails due to an unexpected remote conflict,
+   stop and report the error.
+
+10. **Report the outcome**:
+
+    Summarize the event date, edition title, stories drawn, duration,
+    estimated cost/tokens, commit hash, and live URL
+    (`https://apps.zeneke.com/ayer/<YYYY>/<MM>/<DD>/`).

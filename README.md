@@ -15,8 +15,10 @@ open to anyone, without signing in).
 | **Fercoins** | `/fercoins/` | live | Parents reward (or deduct) points for chores; kids see their balance and history. |
 | **Family** | `/family/` | live | Parents create kid accounts, hand out one-time setup codes, reset PINs and unlock accounts. |
 | **Bingo** | `/bingo/` | live | Multiplayer Spanish 90-ball bingo (línea, then bingo). Anyone opens a room on a shared screen; others join from their phones by scanning its QR code. No sign-in. |
+| **Juegos** | `/games/` | live | Public gallery comparing how different AI models build the same game in one shot from a shared prompt, playable in a sandbox. No sign-in. |
+| **Ayer** | `/ayer/` | live | Daily illustrated digest of yesterday's 3–5 biggest global news stories, generated automatically with Nano Banana 3. No sign-in. |
 
-The Fercoins, family and Bingo pages are in Spanish; the rest of the site is in English.
+The Fercoins, family, Bingo and Juegos pages are in Spanish; Ayer and the rest of the site are in English.
 
 ## How sign-in works
 
@@ -96,6 +98,8 @@ production.
 |       +-- core/                 home, family management, kid PIN login, /healthz
 |       +-- fercoins/             chores & points app
 |       +-- bingo/                bingo app (public rooms, no sign-in)
+|       +-- games/                AI one-shot games gallery (public, no sign-in)
+|       +-- ayer/                 daily illustrated news archive (public, no sign-in)
 |       +-- templates/, static/   shared Bootstrap layout and styles
 +-- Dockerfile                    one image for dev and production
 +-- docker-compose.yml            local development (runserver, live reload)

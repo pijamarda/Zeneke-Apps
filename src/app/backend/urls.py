@@ -7,5 +7,6 @@ urlpatterns = [
     path('bingo/', include('bingo.urls')),
     path('fercoins/', include('fercoins.urls')),
     path('games/', include('games.urls')),
+    path('ayer/', include('ayer.urls')),
     path('', include('core.urls')),
 ]

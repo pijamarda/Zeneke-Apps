@@ -1,0 +1,32 @@
+<div class="col-12 col-sm-6 col-lg-4">
+    <a href="{% url 'ayer:edition' edition.year_str edition.month_str edition.day_str %}" class="text-decoration-none">
+        <div class="card h-100 border-secondary-subtle app-card">
+            <div class="ayer-thumb rounded-top">
+                <img src="{% url 'ayer:image' edition.year_str edition.month_str edition.day_str %}?v={{ edition.image_version }}"
+                     alt="{{ edition.title }}" loading="lazy">
+            </div>
+            <div class="card-body">
+                <div class="text-secondary small mb-1">{{ edition.date_label }}</div>
+                <h5 class="card-title h6 mb-2">{{ edition.title }}</h5>
+                <div class="d-flex flex-wrap gap-1">
+                    {% if edition.stories %}
+                        <span class="badge text-bg-dark border border-secondary-subtle">
+                            {{ edition.stories|length }} {% if edition.stories|length == 1 %}story{% else %}stories{% endif %}
+                        </span>
+                    {% endif %}
+                    {% if edition.cost_label %}
+                        <span class="badge text-bg-dark border border-secondary-subtle"
+                              title="{% if edition.cost_is_estimate %}Estimated API-equivalent cost{% else %}Measured API cost{% endif %}">
+                            <i class="bi bi-coin me-1"></i>{{ edition.cost_label }}
+                        </span>
+                    {% endif %}
+                    {% if edition.duration_label %}
+                        <span class="badge text-bg-dark border border-secondary-subtle">
+                            <i class="bi bi-clock me-1"></i>{{ edition.duration_label }}
+                        </span>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </a>
+</div>
