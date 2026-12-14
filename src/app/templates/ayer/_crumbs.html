@@ -1,0 +1,8 @@
+<nav aria-label="breadcrumb">
+    <ol class="breadcrumb small mb-3">
+        {% for label, url in crumbs %}
+            <li class="breadcrumb-item"><a href="{{ url }}">{{ label }}</a></li>
+        {% endfor %}
+        <li class="breadcrumb-item active" aria-current="page">{{ current }}</li>
+    </ol>
+</nav>

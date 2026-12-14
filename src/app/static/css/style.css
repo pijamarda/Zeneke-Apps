@@ -124,3 +124,40 @@ main {
     border: 1px solid var(--bs-border-color);
     background: #000;
 }
+
+/* Ayer daily illustrated news */
+.ayer-thumb {
+    aspect-ratio: 16 / 9;
+    background: #000;
+    overflow: hidden;
+    border-bottom: 1px solid var(--bs-border-color-translucent);
+}
+
+.ayer-thumb img,
+.ayer-hero-image img,
+.ayer-artwork img {
+    display: block;
+    width: 100%;
+    height: auto;
+}
+
+.ayer-thumb img {
+    height: 100%;
+    object-fit: cover;
+}
+
+.ayer-hero-image {
+    background: #000;
+    max-height: 36rem;
+    overflow: hidden;
+}
+
+.ayer-hero-image img {
+    max-height: 36rem;
+    object-fit: cover;
+}
+
+.ayer-artwork {
+    background: #000;
+}
+

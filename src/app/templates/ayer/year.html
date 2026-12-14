@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+
+{% block title %}{{ year }} — Ayer — Zeneke{% endblock %}
+
+{% block content %}
+{% include "ayer/_crumbs.html" with current=year %}
+<h1 class="display-6 fw-bold mb-4">{{ year }}</h1>
+
+{% for month_group in year_group.months %}
+    <section class="mb-4">
+        <h2 class="h5 mb-3">
+            <a href="{% url 'ayer:month' month_group.year_str month_group.month_str %}" class="link-light text-decoration-none">
+                {{ month_group.name }} {{ month_group.year_str }}
+            </a>
+        </h2>
+        <div class="row g-3">
+            {% for edition in month_group.editions %}
+                {% include "ayer/_edition_card.html" %}
+            {% endfor %}
+        </div>
+    </section>
+{% endfor %}
+{% endblock %}

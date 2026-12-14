@@ -1,0 +1,144 @@
+{% extends "base.html" %}
+
+{% block title %}{{ edition.date_label }} — Ayer — Zeneke{% endblock %}
+
+{% block content %}
+{% include "ayer/_crumbs.html" with current=edition.day_str %}
+
+<div class="d-flex flex-wrap align-items-start justify-content-between gap-3 mb-3">
+    <div>
+        <div class="text-secondary small mb-1">{{ edition.date_label }}</div>
+        <h1 class="h3 fw-bold m-0">{{ edition.title }}</h1>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+        {% if prev_edition %}
+            <a href="{% url 'ayer:edition' prev_edition.year_str prev_edition.month_str prev_edition.day_str %}"
+               class="btn btn-outline-light btn-sm">
+                <i class="bi bi-arrow-left me-1"></i>Previous ({{ prev_edition.short_date_label }})
+            </a>
+        {% endif %}
+        {% if next_edition %}
+            <a href="{% url 'ayer:edition' next_edition.year_str next_edition.month_str next_edition.day_str %}"
+               class="btn btn-outline-light btn-sm">
+                Next ({{ next_edition.short_date_label }})<i class="bi bi-arrow-right ms-1"></i>
+            </a>
+        {% endif %}
+        <a href="{% url 'ayer:image' edition.year_str edition.month_str edition.day_str %}?v={{ edition.image_version }}"
+           class="btn btn-outline-secondary btn-sm" target="_blank" rel="noopener">
+            <i class="bi bi-arrows-fullscreen me-1"></i>Full image
+        </a>
+    </div>
+</div>
+
+<figure class="mb-4">
+    <div class="ayer-artwork rounded border border-secondary-subtle overflow-hidden">
+        <img src="{% url 'ayer:image' edition.year_str edition.month_str edition.day_str %}?v={{ edition.image_version }}"
+             alt="{{ edition.title }}">
+    </div>
+</figure>
+
+{% if edition.stories %}
+    <section class="mb-4">
+        <h2 class="h5 fw-bold mb-3">Stories drawn</h2>
+        <div class="list-group">
+            {% for story in edition.stories %}
+                <div class="list-group-item bg-body-tertiary border-secondary-subtle py-3">
+                    <div class="d-flex flex-wrap align-items-baseline justify-content-between gap-2 mb-1">
+                        <h3 class="h6 fw-bold mb-0">{{ forloop.counter }}. {{ story.headline }}</h3>
+                        {% if story.source_url %}
+                            <a href="{{ story.source_url }}" class="small link-info text-decoration-none" target="_blank" rel="noopener noreferrer">
+                                {% if story.source_name %}{{ story.source_name }}{% else %}Source{% endif %}<i class="bi bi-box-arrow-up-right ms-1"></i>
+                            </a>
+                        {% elif story.source_name %}
+                            <span class="small text-secondary">{{ story.source_name }}</span>
+                        {% endif %}
+                    </div>
+                    {% if story.summary %}
+                        <p class="small mb-{% if story.visual %}1{% else %}0{% endif %}">{{ story.summary }}</p>
+                    {% endif %}
+                    {% if story.visual %}
+                        <p class="small text-secondary mb-0">
+                            <i class="bi bi-eye me-1"></i><strong>In the illustration:</strong> {{ story.visual }}
+                        </p>
+                    {% endif %}
+                </div>
+            {% endfor %}
+        </div>
+    </section>
+{% endif %}
+
+{% if edition.image_prompt %}
+    <section class="mb-4 game-prompt-section">
+        <details class="game-prompt-box">
+            <summary class="d-flex align-items-center gap-2">
+                <i class="bi bi-chevron-right game-prompt-chevron"></i>
+                <h2 class="h5 m-0">Prompt</h2>
+                <span class="text-secondary small game-prompt-hint d-none d-sm-inline">
+                    <span class="when-closed">Show full prompt</span><span class="when-open">Hide</span>
+                </span>
+            </summary>
+            <pre class="game-prompt border border-secondary-subtle rounded p-3 mt-2 mb-0" id="prompt-text">{{ edition.image_prompt }}</pre>
+        </details>
+        <button type="button" class="btn btn-outline-light btn-sm game-prompt-copy" id="copy-prompt">
+            <i class="bi bi-clipboard me-1"></i><span>Copy prompt</span>
+        </button>
+    </section>
+{% endif %}
+
+<section>
+    <h2 class="h6 fw-bold mb-2">Generation details</h2>
+    <dl class="row small mb-0">
+        <dt class="col-sm-3">Event date</dt>
+        <dd class="col-sm-9">{{ edition.iso_date }}</dd>
+        {% if edition.image_model %}
+            <dt class="col-sm-3">Image model</dt>
+            <dd class="col-sm-9">{{ edition.image_model }}</dd>
+        {% endif %}
+        {% if edition.agent_model %}
+            <dt class="col-sm-3">Agent</dt>
+            <dd class="col-sm-9">{{ edition.agent_model }}</dd>
+        {% endif %}
+        {% if edition.duration_label %}
+            <dt class="col-sm-3">Duration</dt>
+            <dd class="col-sm-9">{{ edition.duration_label }}</dd>
+        {% endif %}
+        {% if edition.cost_label %}
+            <dt class="col-sm-3">Cost</dt>
+            <dd class="col-sm-9">
+                {{ edition.cost_label }}
+                <span class="text-secondary">
+                    ({% if edition.cost_is_estimate %}estimated API-equivalent; generated on plan quota{% else %}measured API price{% endif %})
+                </span>
+            </dd>
+        {% endif %}
+        {% if edition.tokens_label %}
+            <dt class="col-sm-3">Tokens</dt>
+            <dd class="col-sm-9">
+                {{ edition.tokens_label }}{% if edition.tokens_is_estimate %} <span class="text-secondary">(estimated)</span>{% endif %}
+            </dd>
+        {% endif %}
+        {% if edition.image_aspect_ratio %}
+            <dt class="col-sm-3">Aspect ratio</dt>
+            <dd class="col-sm-9">{{ edition.image_aspect_ratio }}</dd>
+        {% endif %}
+        {% if edition.generated_at %}
+            <dt class="col-sm-3">Generated at</dt>
+            <dd class="col-sm-9 font-monospace">{{ edition.generated_at }}</dd>
+        {% endif %}
+    </dl>
+</section>
+{% endblock %}
+
+{% block extra_js %}
+{% if edition.image_prompt %}
+<script>
+document.getElementById('copy-prompt').addEventListener('click', function () {
+    var label = this.querySelector('span');
+    navigator.clipboard.writeText(document.getElementById('prompt-text').textContent).then(function () {
+        label.textContent = 'Copied!';
+        setTimeout(function () { label.textContent = 'Copy prompt'; }, 2000);
+    });
+});
+</script>
+{% endif %}
+{% endblock %}

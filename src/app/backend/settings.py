@@ -97,6 +97,7 @@ INSTALLED_APPS = [
     'bingo',
     'fercoins',
     'games',
+    'ayer',
 ]
 
 MIDDLEWARE = [
@@ -196,6 +197,9 @@ STORAGES = {
 
 # Games: AI one-shot games gallery, read from files in the repository
 GAMES_LIBRARY_DIR = BASE_DIR / 'games' / 'library'
+
+# Ayer: daily illustrated news archive, read from files in the repository
+AYER_LIBRARY_DIR = BASE_DIR / 'ayer' / 'library'
 
 # Bingo: public rooms
 BINGO_ROOM_IDLE_HOURS = 12

@@ -1,0 +1,97 @@
+{% extends "base.html" %}
+
+{% block title %}Ayer — Zeneke{% endblock %}
+
+{% block content %}
+<div class="mb-4">
+    <h1 class="display-6 fw-bold mb-1">Ayer</h1>
+    <p class="text-secondary mb-0">Yesterday's top global news woven into one daily illustration.</p>
+</div>
+
+{% if latest %}
+    <section class="mb-5">
+        <div class="d-flex flex-wrap align-items-baseline justify-content-between gap-2 mb-3">
+            <h2 class="h5 m-0">Latest edition</h2>
+            <span class="text-secondary small">{{ latest.date_label }}</span>
+        </div>
+
+        <div class="card border-secondary-subtle overflow-hidden">
+            <a href="{% url 'ayer:edition' latest.year_str latest.month_str latest.day_str %}" class="text-decoration-none">
+                <div class="ayer-hero-image">
+                    <img src="{% url 'ayer:image' latest.year_str latest.month_str latest.day_str %}?v={{ latest.image_version }}"
+                         alt="{{ latest.title }}">
+                </div>
+            </a>
+            <div class="card-body">
+                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+                    <h3 class="h4 fw-bold m-0">
+                        <a href="{% url 'ayer:edition' latest.year_str latest.month_str latest.day_str %}" class="link-light text-decoration-none">
+                            {{ latest.title }}
+                        </a>
+                    </h3>
+                    <a href="{% url 'ayer:edition' latest.year_str latest.month_str latest.day_str %}" class="btn btn-outline-light btn-sm">
+                        Open edition <i class="bi bi-arrow-right ms-1"></i>
+                    </a>
+                </div>
+                {% if latest.stories %}
+                    <ul class="small text-secondary mb-3 ps-3">
+                        {% for story in latest.stories %}
+                            <li>{{ story.headline }}</li>
+                        {% endfor %}
+                    </ul>
+                {% endif %}
+                <div class="d-flex flex-wrap gap-1">
+                    {% if latest.image_model %}
+                        <span class="badge text-bg-dark border border-secondary-subtle">{{ latest.image_model }}</span>
+                    {% endif %}
+                    {% if latest.duration_label %}
+                        <span class="badge text-bg-dark border border-secondary-subtle">
+                            <i class="bi bi-clock me-1"></i>{{ latest.duration_label }}
+                        </span>
+                    {% endif %}
+                    {% if latest.cost_label %}
+                        <span class="badge text-bg-dark border border-secondary-subtle">
+                            <i class="bi bi-coin me-1"></i>{{ latest.cost_label }}
+                        </span>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <section>
+        <h2 class="h5 mb-3">Archive</h2>
+        {% for year_group in year_groups %}
+            <div class="mb-4">
+                <h3 class="h5 fw-bold mb-2">
+                    <a href="{% url 'ayer:year' year_group.year_str %}" class="link-light text-decoration-none">
+                        {{ year_group.year_str }}
+                    </a>
+                </h3>
+                {% for month_group in year_group.months %}
+                    <h4 class="h6 text-secondary mt-3 mb-2">
+                        <a href="{% url 'ayer:month' month_group.year_str month_group.month_str %}" class="link-secondary text-decoration-none">
+                            {{ month_group.name }} {{ month_group.year_str }}
+                        </a>
+                    </h4>
+                    <div class="row g-3">
+                        {% for edition in month_group.editions %}
+                            {% include "ayer/_edition_card.html" %}
+                        {% endfor %}
+                    </div>
+                {% endfor %}
+            </div>
+        {% endfor %}
+    </section>
+{% else %}
+    <div class="card border-secondary-subtle">
+        <div class="card-body py-5 text-center">
+            <div class="fs-2 mb-2">🗓️</div>
+            <h2 class="h5 mb-2">No editions have been published yet</h2>
+            <p class="text-secondary small mb-0">
+                Once the first daily edition is generated, yesterday's illustrated front page will appear here.
+            </p>
+        </div>
+    </div>
+{% endif %}
+{% endblock %}

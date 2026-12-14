@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+
+{% block title %}{{ month_name }} {{ year }} — Ayer — Zeneke{% endblock %}
+
+{% block content %}
+{% include "ayer/_crumbs.html" with current=month_name %}
+<h1 class="display-6 fw-bold mb-4">{{ month_name }} {{ year }}</h1>
+
+<div class="row g-3">
+    {% for edition in editions %}
+        {% include "ayer/_edition_card.html" %}
+    {% endfor %}
+</div>
+{% endblock %}
