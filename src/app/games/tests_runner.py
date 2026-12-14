@@ -715,11 +715,17 @@ class AgyLogTests(SimpleTestCase):
         (cli / 'settings.json').write_text('{}')
         (cli / 'conversation_summaries.db').write_text('Prism Break')
         (real / '.gemini' / 'GEMINI.md').write_text('rules')
-        home = runner.make_run_home(runner.AGY_HOME_FILES, real)
+        (cli / 'jetski_state.pbtxt').write_text('account')
+        (cli / 'builtin' / 'x').mkdir(parents=True)
+        (cli / 'builtin' / 'x' / 'tool.json').write_text('{}')
+        (cli / 'implicit').mkdir()
+        (cli / 'implicit' / 'm.pb').write_text('memory')
+        (cli / 'history.jsonl').write_text('{}')
+        home = runner.make_run_home(runner.AGY_STATE_DIR, real, skip=runner.AGY_MEMORY)
         self.addCleanup(shutil.rmtree, home, ignore_errors=True)
-        files = sorted(str(f.relative_to(home)) for f in home.rglob('*') if f.is_file())
-        self.assertEqual(files, ['.gemini/antigravity-cli/antigravity-oauth-token-unified',
-                                 '.gemini/antigravity-cli/settings.json'])
+        files = sorted(str(f.relative_to(home / runner.AGY_STATE_DIR)) for f in home.rglob('*') if f.is_file())
+        self.assertEqual(files, ['antigravity-oauth-token-unified', 'builtin/x/tool.json',
+                                 'jetski_state.pbtxt', 'settings.json'])
 
     def test_refreshed_token_copied_back(self):
         real, home = self.workdir / 'real', self.workdir / 'home'

@@ -439,29 +439,28 @@ def agy_paths(tool_input):
             yield from (v for v in value if isinstance(v, str))
 
 
-# agy keeps state that carries over between conversations under ~/.gemini
-# (conversation summaries, brain notes, implicit memory), and loads global
-# rules, skills and MCP servers from the home folder. Each run therefore gets a
-# throwaway HOME holding only these files from the real one: the sign-in and
-# the CLI settings.
-AGY_HOME_FILES = (
-    '.gemini/antigravity-cli/antigravity-oauth-token-unified',
-    '.gemini/antigravity-cli/settings.json',
-    '.gemini/antigravity-cli/installation_id',
-)
-AGY_TOKEN = AGY_HOME_FILES[0]
+# agy keeps state that carries over between conversations under
+# ~/.gemini/antigravity-cli (conversation summaries, brain notes, implicit
+# memory, history), and loads global rules, skills and MCP servers from other
+# places in the home folder. Each run therefore gets a throwaway HOME holding a
+# copy of antigravity-cli without that memory: sign-in, settings, account
+# state and its bundled files only.
+AGY_STATE_DIR = '.gemini/antigravity-cli'
+AGY_MEMORY = {
+    'brain', 'conversations', 'implicit', 'conversation_summaries.db', 'jetbox_summaries_proto.pb',
+    'history.jsonl', 'log', 'cli.log', 'crashes', 'presence',
+}
+AGY_TOKEN = f'{AGY_STATE_DIR}/antigravity-oauth-token-unified'
 
 
-def make_run_home(files, real_home=None):
-    """A new temp folder with copies of the given files from the real home."""
+def make_run_home(state_dir, real_home=None, skip=frozenset()):
+    """A new temp folder holding a copy of <real_home>/<state_dir>, minus the names in skip."""
     real_home = Path(real_home or Path.home())
     home = Path(tempfile.mkdtemp(prefix='game-home-'))
-    for name in files:
-        source = real_home / name
-        if source.is_file():
-            target = home / name
-            target.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(source, target)
+    source = real_home / state_dir
+    if source.is_dir():
+        shutil.copytree(source, home / state_dir, symlinks=True,
+                        ignore=lambda folder, names: [n for n in names if n in skip])
     return home
 
 
@@ -484,7 +483,7 @@ RUNNERS = {
         'check_init_tools': True,
         'output_cap': True,
         'preflight': None,
-        'home_files': None,
+        'home': None,
     },
     'agy': {
         'invocation': agy_command,
@@ -496,7 +495,7 @@ RUNNERS = {
         'check_init_tools': False,
         'output_cap': False,
         'preflight': agy_preflight,
-        'home_files': AGY_HOME_FILES,
+        'home': (AGY_STATE_DIR, AGY_MEMORY, AGY_TOKEN),
     },
 }
 
@@ -798,14 +797,15 @@ def run_fields(run, stats, *, prompt_version, runner_version, today=None):
 
 def execute(run, **kwargs):
     """Run one model; save its game, or record its failure if the model caused it."""
-    files = RUNNERS[run.runner].get('home_files')
-    if not files:
+    spec = RUNNERS[run.runner].get('home')
+    if not spec:
         return _execute(run, **kwargs)
-    home = make_run_home(files)
+    state_dir, skip, token = spec
+    home = make_run_home(state_dir, skip=skip)
     try:
         return _execute(run, home=home, **kwargs)
     finally:
-        keep_refreshed_sign_in(home, files[0])
+        keep_refreshed_sign_in(home, token)
         shutil.rmtree(home, ignore_errors=True)
 
 
