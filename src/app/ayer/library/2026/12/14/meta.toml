@@ -1,0 +1,46 @@
+title = "Miami Trade Pact, Spain's ECB Milestone, Air Taxis & Farewell to Chief Raoni"
+generated_at = "2026-12-15T13:56:46Z"
+image_model = "Nano Banana 3"
+agent_model = "Antigravity"
+image_aspect_ratio = "16:9"
+duration_seconds = 180
+cost_usd_estimated = 0.07
+tokens_estimated = 9500
+image_prompt = """
+A richly detailed editorial magazine cover illustration in a painterly gouache and ink style (evoking The New Yorker and classic illustrated broadsheets), weaving five global and Spanish news stories from December 14, 2026 into one cohesive dusk panoramic composition, with NO text, NO words, NO letters, NO numbers, and NO watermarks anywhere in the image. Across the sweeping upper-right twilight sky above sleek coastal glass spires and calm turquoise marina waters, a futuristic white multi-rotor electric flying taxi with glowing cyan wingtip lights glides smoothly along a luminous arc between two illuminated rooftop landing pads. In the distant snow-covered mountain valleys on the upper left beneath falling winter dusk snowflakes, warm amber emergency relief tents and gentle golden lantern beams glow peacefully across snowy ridges while delicate glowing paper lanterns float upward in quiet solidarity. In the center mid-ground promenade framed by Florida palm trees overlooking a calm bay, an ornate wax-sealed treaty scroll tied with silk ribbons rests on a ceremonial table flanked by saffron-white-green and red-white-blue bunting, a sleek silver miniature commercial airliner, and marigold-garlanded trade crates. On the left mid-ground terrace beside a calm river, a grand neoclassical European central bank colonnade topped by a ring of golden stars meets warm Spanish sandstone arches draped with a red-and-gold Spanish ribbon and a gleaming golden coin medallion on a marble plinth. In the lush emerald foreground on the right where broad Amazonian tropical ferns and palms arch over a tranquil river bend, a respectful symbolic tribute shows a radiant golden-yellow feathered headdress resting serenely atop a moss-covered river stone encircled by glowing fireflies and delicate white blossoms. Rich twilight indigos, warm coastal golds, crisp ink linework, balanced wide 16:9 editorial layout.
+"""
+
+[[story]]
+headline = "U.S. and India reach interim trade pact at Miami G20 Summit"
+summary = "At the G20 Leaders' Summit in Doral, Florida on December 14, U.S. President Donald Trump and Indian Prime Minister Narendra Modi finalized an interim trade framework aiming to double bilateral trade to US$500 billion by 2030 and ease months of tariff friction, including planned Indian purchases of Boeing aircraft and data-center hardware."
+visual = "In the center mid-ground plaza overlooking the bay, a wax-sealed treaty scroll sits atop a table draped in saffron-white-green and red-white-blue bunting beside a miniature commercial jetliner and marigold-garlanded trade crates."
+source_name = "AP News"
+source_url = "https://apnews.com/article/india-us-interim-trade-deal-tariffs-trump-modi-3a551a6e7372d857076c2a4fe44fa081"
+
+[[story]]
+headline = "ECB endorses Spain's Pablo Hernández de Cos as its next president"
+summary = "The European Central Bank's Governing Council formally backed former Bank of Spain governor Pablo Hernández de Cos on December 14 to succeed Christine Lagarde in February 2027, putting him on track to become the first Spaniard ever to lead the eurozone's central bank."
+visual = "On the left mid-ground terrace, a neoclassical European central bank colonnade topped with golden stars connects to Spanish sandstone arches draped in red-and-gold ribbons beside a gleaming golden coin medallion."
+source_name = "RTVE"
+source_url = "https://www.rtve.es/noticias/20261214/bce-visto-bueno-pablo-hernandez-de-cos-proximo-presidente/17357342.shtml"
+
+[[story]]
+headline = "Pre-dawn earthquake kills at least 62 in China's Gansu province"
+summary = "A shallow earthquake struck rural Huining County in northwestern China's Gansu province early on December 14, killing at least 62 people across Gansu and Ningxia and damaging more than 6,300 homes as rescuers worked through sub-zero snow."
+visual = "Across the snow-covered mountain ridges on the upper left beneath falling winter dusk snow, warm amber relief tents and lanterns glow along a winding ridge while paper lanterns rise softly into the sky."
+source_name = "The Guardian"
+source_url = "https://www.theguardian.com/world/2026/dec/14/china-earthquake-kills-gansu-rescuers-race-to-find-survivors-in-sub-zero-temperatures"
+
+[[story]]
+headline = "Dubai completes first test flight of its electric flying taxi"
+summary = "Dubai Crown Prince Sheikh Hamdan bin Mohammed announced on December 14 that the emirate completed the first trial operational flight of its Joby Aviation electric air taxi between Dubai International Airport and Dubai Marina ahead of a planned 2027 launch."
+visual = "High in the upper-right twilight sky above coastal glass towers and marina waters, a sleek white multi-rotor electric flying taxi glides along a luminous arc between two rooftop landing pads."
+source_name = "The National"
+source_url = "https://www.thenationalnews.com/news/uae/2026/12/14/sheikh-hamdan-shares-video-of-air-taxi-test-flight-in-dubai/"
+
+[[story]]
+headline = "Revered Indigenous Amazonian leader Raoni Metuktire dies in Brazil"
+summary = "Kayapó chief Raoni Metuktire, an internationally celebrated defender of the Amazon rainforest and Indigenous peoples' land rights for more than seven decades, died in Brazil on December 14, prompting three days of official mourning."
+visual = "In the quiet lush rainforest foreground on the lower right, a radiant golden-yellow feathered Kayapó headdress rests gently on a mossy river stone encircled by fireflies and white blossoms."
+source_name = "The Guardian"
+source_url = "https://www.theguardian.com/world/2026/dec/14/indigenous-leader-raoni-metuktire-dies-brazil"
