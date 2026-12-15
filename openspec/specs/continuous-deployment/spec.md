@@ -87,3 +87,15 @@ When `./deploy.sh` exits non-zero or cannot be reached, the pipeline run SHALL f
 #### Scenario: Server unreachable
 - **WHEN** the server cannot be reached over the private network
 - **THEN** the run fails within a bounded time instead of hanging
+
+### Requirement: Ayer daily edition pull requests are auto-merged and deployed
+A same-repository pull request opened by the repository owner from a branch named `ayer/<YYYY-MM-DD>` that modifies only files under `src/app/ayer/library/<YYYY>/<MM>/<DD>/` (`image.webp`, `image.png`, and `meta.toml`) SHALL be validated (`validate_ayer` and `ayer` tests), squash-merged into `main` matching its tested head commit, and then tested and deployed to production on `main`. Any pull request touching other paths, coming from a fork, or failing validation SHALL NOT be auto-merged.
+
+#### Scenario: Valid daily Ayer edition PR ships automatically
+- **WHEN** the repository owner opens a pull request from `ayer/2026-12-14` containing only valid `src/app/ayer/library/2026/12/14/image.webp` and `meta.toml`
+- **THEN** CI validates the edition, squash-merges it into `main` and deletes the branch, and the deployment pipeline tests and deploys the merged `main` commit to production
+
+#### Scenario: PR touching files outside the edition folder is rejected
+- **WHEN** a pull request from `ayer/2026-12-14` also modifies a Python source file or workflow file
+- **THEN** the auto-merge check fails without merging and production is unchanged
+

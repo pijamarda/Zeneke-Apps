@@ -2,17 +2,18 @@
 name: ayer-daily-edition
 description: >-
   Generate and publish a daily illustrated news edition for Ayer (/ayer/) in
-  Zeneke-Apps. Use for daily Antigravity /schedule runs (08:00 Europe/Madrid) or
-  when manually generating or backfilling a specific date's edition.
+  Zeneke-Apps. Use for daily Antigravity Remote Automations (08:00 Europe/Madrid)
+  or when manually generating or backfilling a specific date's edition.
 ---
 
 # Ayer Daily Edition Generator
 
-Generate one cohesive multi-story illustration of yesterday's top global news
-using Antigravity's built-in web search and `generate_image` (Nano Banana 3),
-write `image.webp` (or `image.png`) and `meta.toml` under
-`src/app/ayer/library/<YYYY>/<MM>/<DD>/`, validate it, and push directly to
-`main` so GitHub Actions deploys it automatically.
+Generate one cohesive multi-story illustration of yesterday's top global and
+Spanish news using Antigravity's built-in web search and `generate_image`
+(Nano Banana 3), write `image.webp` (or `image.png`) and `meta.toml` under
+`src/app/ayer/library/<YYYY>/<MM>/<DD>/`, validate it, and publish via a dated
+`ayer/<YYYY-MM-DD>` pull request that GitHub Actions automatically validates,
+squash-merges into `main`, and deploys to `apps.zeneke.com`.
 
 ## Inputs
 
@@ -39,10 +40,17 @@ write `image.webp` (or `image.png`) and `meta.toml` under
 2. **Check idempotency**:
 
    Compute the target folder `src/app/ayer/library/<YYYY>/<MM>/<DD>/`.
-   If that folder already contains `meta.toml` and either `image.webp` or
-   `image.png` (and no explicit overwrite was requested), **stop cleanly**
-   without modifying files or committing, and report that the edition already
-   exists.
+   - If that folder already contains `meta.toml` and either `image.webp` or
+     `image.png` (and no explicit overwrite was requested), **stop cleanly**
+     without modifying files or committing, and report that the edition already
+     exists.
+   - Also check whether an open pull request already exists for branch
+     `ayer/<YYYY-MM-DD>`:
+     ```sh
+     gh pr list --head "ayer/<YYYY-MM-DD>" --state open
+     ```
+     If an open PR already exists (and no explicit overwrite was requested),
+     stop cleanly and report the existing PR URL.
 
 3. **Record start timestamp**:
 
@@ -87,7 +95,7 @@ write `image.webp` (or `image.png`) and `meta.toml` under
        example, a warm spotlight on an empty director's chair or a quiet floral
        tribute), never with graphic violence or disturbing imagery.
      - Avoid asking for dense text overlays or newspaper paragraphs inside the
-       artwork (minimal symbolic labels only if needed).
+       artwork (no text, words, letters, numbers, or watermarks).
    - Generate the image with `generate_image` using `AspectRatio: "16:9"` and
      `ImageName: "ayer_<YYYY>_<MM>_<DD>"`.
    - Inspect the generated image with `view_file` to verify quality and that
@@ -97,13 +105,15 @@ write `image.webp` (or `image.png`) and `meta.toml` under
 6. **Save compressed image and measure elapsed time**:
 
    Create `src/app/ayer/library/<YYYY>/<MM>/<DD>/` and convert the generated
-   PNG artifact to WebP (`quality=85`, max width 1600 px) using `uvx` so no
-   runtime dependency is added to `src/pyproject.toml`:
+   image artifact to WebP (`quality=85`, max width 1600 px) using the
+   preinstalled `python3` Pillow first (works offline inside Antigravity Remote
+   Automations without touching PyPI):
    ```sh
-   uvx --with pillow python -c "from PIL import Image; import sys; im = Image.open(sys.argv[1]); im.thumbnail((1600, 1600)); im.save(sys.argv[2], 'WEBP', quality=85, method=6)" "<artifact_png_path>" "src/app/ayer/library/<YYYY>/<MM>/<DD>/image.webp"
+   python3 -c "from PIL import Image; import sys; im = Image.open(sys.argv[1]); im.thumbnail((1600, 1600)); im.save(sys.argv[2], 'WEBP', quality=85, method=6)" "<artifact_image_path>" "src/app/ayer/library/<YYYY>/<MM>/<DD>/image.webp"
    ```
-   If `uvx --with pillow` is unavailable (for example, offline), copy the PNG
-   directly to `src/app/ayer/library/<YYYY>/<MM>/<DD>/image.png`.
+   If `python3` does not have Pillow installed, try `uvx --with pillow python -c ...`;
+   if neither is available (for example, offline without Pillow), copy a PNG
+   artifact directly to `src/app/ayer/library/<YYYY>/<MM>/<DD>/image.png`.
 
    Capture the end Unix timestamp and compute `duration_seconds = end - start`.
 
@@ -141,7 +151,7 @@ write `image.webp` (or `image.png`) and `meta.toml` under
    source_url = "https://..."
    ```
 
-8. **Validate and test before pushing**:
+8. **Validate and test before publishing**:
 
    Run both commands from `src/app`:
    ```sh
@@ -150,20 +160,27 @@ write `image.webp` (or `image.png`) and `meta.toml` under
    ```
    Fix any validation or test failures before committing.
 
-9. **Commit and push straight to `main`**:
+9. **Push a dated branch and open a pull request for auto-merge & deploy**:
+
+   Remote Automations run in a sandbox that blocks direct pushes to `main`
+   (HTTP 403). Publish via branch `ayer/<YYYY-MM-DD>` and open a pull request
+   against `main` — `.github/workflows/auto-merge-ayer.yml` automatically
+   validates the scope and edition, squash-merges it into `main`, and triggers
+   `.github/workflows/deploy.yml` to test and deploy to production:
 
    ```sh
-   git add src/app/ayer/library/<YYYY>/<MM>/<DD>/
+   git checkout -b "ayer/<YYYY-MM-DD>"
+   git add "src/app/ayer/library/<YYYY>/<MM>/<DD>/"
    git commit -m "feat(ayer): add <YYYY-MM-DD> daily edition"
-   git fetch origin main
-   git rebase origin/main
-   git push origin main
+   git push -u origin "ayer/<YYYY-MM-DD>"
+   gh pr create --base main --head "ayer/<YYYY-MM-DD>" --title "feat(ayer): add <YYYY-MM-DD> daily edition" --body "Automated daily Ayer edition for <YYYY-MM-DD>."
    ```
-   Do **not** force-push. If push fails due to an unexpected remote conflict,
-   stop and report the error.
+   Do **not** force-push, and do **not** include any files outside
+   `src/app/ayer/library/<YYYY>/<MM>/<DD>/` (the auto-merge workflow rejects PRs
+   touching any other path).
 
 10. **Report the outcome**:
 
     Summarize the event date, edition title, stories drawn, duration,
-    estimated cost/tokens, commit hash, and live URL
+    estimated cost/tokens, branch name, PR URL, and target live URL
     (`https://apps.zeneke.com/ayer/<YYYY>/<MM>/<DD>/`).

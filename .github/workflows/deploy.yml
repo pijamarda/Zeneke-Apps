@@ -10,6 +10,9 @@ on:
   pull_request:
     branches: [main]
     paths-ignore: ["openspec/**"]
+  workflow_run:
+    workflows: ["Auto-merge Ayer edition"]
+    types: [completed]
   workflow_dispatch:
 
 permissions:
@@ -17,13 +20,24 @@ permissions:
 
 jobs:
   test:
+    if: >-
+      github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       startsWith(github.event.workflow_run.head_branch, 'ayer/'))
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    outputs:
+      sha: ${{ steps.checked-out.outputs.sha }}
     env:
       DEBUG: "true"
       ALLOWED_HOSTS: localhost,127.0.0.1
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event_name == 'workflow_run' && 'main' || '' }}
+      - name: Record tested commit
+        id: checked-out
+        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
       - uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
         with:
           working-directory: src
@@ -62,14 +76,15 @@ jobs:
           printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/id_ed25519
           printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
           chmod 600 ~/.ssh/id_ed25519 ~/.ssh/known_hosts
-      - name: Deploy ${{ github.sha }}
+      - name: Deploy ${{ needs.test.outputs.sha }}
         env:
           DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
           DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_SHA: ${{ needs.test.outputs.sha }}
           # Set when Tailscale SSH owns port 22 on the VPS (DEPLOY.md).
           DEPLOY_PORT: ${{ vars.DEPLOY_PORT || '22' }}
         # The server's authorized_keys forces deploy.sh; the commit is its only input.
         run: >-
           ssh -o BatchMode=yes -o StrictHostKeyChecking=yes
           -o ConnectTimeout=30 -o ServerAliveInterval=15 -o ServerAliveCountMax=4
-          -p "$DEPLOY_PORT" "$DEPLOY_USER@$DEPLOY_HOST" "$GITHUB_SHA"
+          -p "$DEPLOY_PORT" "$DEPLOY_USER@$DEPLOY_HOST" "$DEPLOY_SHA"
