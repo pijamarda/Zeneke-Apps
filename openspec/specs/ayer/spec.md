@@ -144,11 +144,11 @@ A `validate_ayer` management command SHALL verify either all editions in the lib
 - **THEN** the command reports the specific missing or invalid fields and exits non-zero
 
 ### Requirement: Automated daily generation workflow is documented as a reusable agent skill
-The repository SHALL include a reusable Antigravity skill for daily `/schedule` runs that targets yesterday's date in `Europe/Madrid`, skips existing date folders idempotently, researches 3–5 top global and Spanish news stories (written in English), generates one tasteful non-explicit multi-story Nano Banana 3 illustration, saves the image and `meta.toml` with measured duration and rough cost/token estimates, validates and tests the edition, and pushes directly to `main`.
+The repository SHALL include a reusable Antigravity skill for daily Remote Automations that targets yesterday's date in `Europe/Madrid`, skips existing editions or open PRs idempotently, researches 3–5 top global and Spanish news stories (written in English), generates one tasteful non-explicit multi-story Nano Banana 3 illustration, saves `image.webp` (offline-first via Pillow) and `meta.toml`, validates and tests the edition, and opens a dated `ayer/<YYYY-MM-DD>` pull request for auto-merge.
 
 #### Scenario: Existing edition is skipped idempotently
-- **WHEN** the daily scheduled run executes for a date whose `src/app/ayer/library/<YYYY>/<MM>/<DD>/` folder already contains a valid edition
-- **THEN** the procedure leaves existing files unchanged and makes no duplicate commit
+- **WHEN** the daily scheduled run executes for a date whose `src/app/ayer/library/<YYYY>/<MM>/<DD>/` folder already contains a valid edition or has an open `ayer/<YYYY-MM-DD>` pull request
+- **THEN** the procedure leaves existing files unchanged and opens no duplicate pull request
 
 #### Scenario: Sensitive news depicted tastefully
 - **WHEN** one of yesterday's top stories involves a death, disaster or conflict
