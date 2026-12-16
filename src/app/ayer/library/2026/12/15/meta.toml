@@ -1,0 +1,46 @@
+title = "Homecoming Convoy, Divided G20, Europe's Capsule, Kitchen Ruling & Maragall's Farewell"
+generated_at = "2026-12-16T07:02:48Z"
+image_model = "Nano Banana 3"
+agent_model = "Antigravity"
+image_aspect_ratio = "16:9"
+duration_seconds = 114
+cost_usd_estimated = 0.07
+tokens_estimated = 9500
+image_prompt = """
+A richly detailed editorial magazine cover illustration in a painterly gouache and ink style (evoking The New Yorker and classic illustrated broadsheets), weaving five global and Spanish news stories from December 15, 2026 into one cohesive twilight panoramic composition, with NO text, NO words, NO letters, NO numbers, and NO watermarks anywhere in the image. Across the sweeping upper-right twilight sky beside a glowing silver crescent moon, a sleek white-and-cobalt European crewed space capsule adorned with golden star-ring solar wings ascends along a luminous golden orbital arc. On the snowy winter border hills at the upper left beneath soft dusk snowfall, two grand golden border gates stand swung wide open across a stone bridge as bright coaches wrapped in blue-and-yellow and olive-branch ribbons roll toward warm welcoming lanterns under two soaring white doves. In the palm-lined coastal bay plaza at the center mid-ground, an ornate summit table holds a large parchment scroll with one corner torn into floating green tropical leaves while a vibrant emerald macaw turns away from a gleaming golden gavel. On the neoclassical stone courthouse terrace at the lower left illuminated by a warm amber judicial lamp, a bronze blindfolded scale of justice tips beside an open ironbound dossier chest spilling red-and-gold ribbons and tangled magnetic audio tape. In a serene stone Gothic courtyard overlooking Mediterranean olive trees at the lower right, a respectful symbolic tribute depicts an empty carved wooden chair draped in crimson-and-gold stripes beside a glowing bronze Olympic torch cauldron and delicate white blossoms. Deep twilight indigos, warm Mediterranean golds, crisp ink linework, balanced wide 16:9 editorial layout.
+"""
+
+[[story]]
+headline = "Russia and Ukraine exchange 1,000 prisoners in first day of record swap"
+summary = "Russia and Ukraine freed 500 prisoners of war each at the Belarus-Ukraine border on December 15, mediated by the United States and the United Arab Emirates. It marked the opening day of a planned 3,404-prisoner exchange—expected to be the largest since Russia's 2022 full-scale invasion—even as Russian missile strikes on Kyiv continued."
+visual = "On the snowy winter border hills at the upper left, two golden gates stand swung wide open across a stone bridge as coaches wrapped in blue-and-yellow and olive-branch ribbons travel homeward beneath two white doves."
+source_name = "The Guardian"
+source_url = "https://www.theguardian.com/world/2026/dec/15/russia-ukraine-prisoner-exchange"
+
+[[story]]
+headline = "G20 summit concludes in Miami with Doral Declaration omitting Ukraine and climate"
+summary = "World leaders wrapped up the Miami G20 summit on December 15 by adopting the Doral Declaration, backing AI expansion and maritime energy-route security while omitting direct references to the climate crisis and the war in Ukraine. Brazil withheld its signature in protest as U.S. President Donald Trump held evening trade and AI talks with Chinese President Xi Jinping."
+visual = "In the palm-lined coastal bay plaza at the center mid-ground, a summit scroll rests on a table with one corner torn into floating green tropical leaves while an emerald macaw turns away from a golden gavel."
+source_name = "Al Jazeera"
+source_url = "https://www.aljazeera.com/news/2026/12/15/ukraine-ai-energy-security-dominate-final-day-of-g20-discussions"
+
+[[story]]
+headline = "ESA approves €260 million push to build Europe's own crewed spacecraft"
+summary = "Meeting in Rome on December 15, ministers from the European Space Agency's 23 member states adopted a landmark resolution reallocating €260 million toward greater spaceflight autonomy. The plan earmarks €100 million to begin developing an independent European crew vehicle within a decade alongside €100 million for robotic lunar exploration."
+visual = "Across the sweeping upper-right twilight sky beside a silver crescent moon, a sleek white-and-cobalt European crewed capsule with golden star-ring solar wings climbs along a luminous golden orbital arc."
+source_name = "SpacePolicyOnline"
+source_url = "https://spacepolicyonline.com/news/esa-makes-historic-decision-for-future-spaceflight/"
+
+[[story]]
+headline = "Spain's National Court jails ex-Interior Minister Fernández Díaz in 'Kitchen' ruling"
+summary = "On December 15, Spain's Audiencia Nacional sentenced former Interior Minister Jorge Fernández Díaz and his former deputy Francisco Martínez to 12 years and three months in prison over Operation Kitchen. The court found that senior Interior Ministry officials under Mariano Rajoy used secret state funds to illegally spy on former ruling-party treasurer Luis Bárcenas."
+visual = "On the neoclassical courthouse terrace at the lower left lit by a warm judicial lamp, bronze scales of justice tip beside an open ironbound dossier chest spilling red-and-gold ribbons and tangled magnetic audio tape."
+source_name = "El País"
+source_url = "https://elpais.com/espana/2026-12-15/la-audiencia-nacional-condena-a-12-anos-de-carcel-al-exministro-fernandez-diaz-por-kitchen.html"
+
+[[story]]
+headline = "Catalonia and Barcelona bid historic institutional farewell to Pasqual Maragall"
+summary = "Catalan and Barcelona institutions held an emotional farewell ceremony on December 15 for former Barcelona mayor and Generalitat president Pasqual Maragall, who died on December 13 at age 85. Crowds gathered in Plaça Sant Jaume alongside all six living former Catalan presidents as the coffin arrived at the Palau de la Generalitat to honor the architect of the 1992 Olympic transformation and Alzheimer's research advocate."
+visual = "Inside a serene stone Gothic courtyard overlooking Mediterranean olive trees at the lower right, an empty carved wooden chair draped in crimson-and-gold stripes rests beside a glowing bronze Olympic torch cauldron and white blossoms."
+source_name = "RTVE"
+source_url = "https://www.rtve.es/noticias/20261215/despedida-pasqual-maragall-directo-homenaje-institucional-cronica/17358895.shtml"
