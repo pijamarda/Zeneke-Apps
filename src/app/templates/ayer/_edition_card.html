@@ -9,6 +9,11 @@
                 <div class="text-secondary small mb-1">{{ edition.date_label }}</div>
                 <h5 class="card-title h6 mb-2">{{ edition.title }}</h5>
                 <div class="d-flex flex-wrap gap-1">
+                    {% if edition.image_style %}
+                        <span class="badge text-bg-dark border border-secondary-subtle">
+                            <i class="bi bi-palette me-1"></i>{{ edition.image_style }}
+                        </span>
+                    {% endif %}
                     {% if edition.stories %}
                         <span class="badge text-bg-dark border border-secondary-subtle">
                             {{ edition.stories|length }} {% if edition.stories|length == 1 %}story{% else %}stories{% endif %}

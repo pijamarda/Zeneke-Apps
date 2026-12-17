@@ -66,6 +66,7 @@ class Edition:
     image_prompt: str = ''
     generated_at: str = ''
     image_model: str = ''
+    image_style: str = ''
     agent_model: str = ''
     image_aspect_ratio: str = ''
     duration_seconds: int | None = None
@@ -335,6 +336,7 @@ def _load_edition(root, edition_dir, edition_date):
         image_prompt=image_prompt,
         generated_at=generated_at,
         image_model=_str_or(meta.get('image_model')),
+        image_style=_str_or(meta.get('image_style')),
         agent_model=_str_or(meta.get('agent_model')),
         image_aspect_ratio=_str_or(meta.get('image_aspect_ratio')),
         duration_seconds=_nonneg_int_or_none(meta.get('duration_seconds')),
@@ -483,6 +485,11 @@ def validate_edition_dir(root, edition_dir, expected_date):
                     )
             elif raw_url is not None and not isinstance(raw_url, str):
                 errors.append(f'{rel}: story #{idx} source_url must be a string')
+
+    if 'image_style' in meta:
+        val = meta['image_style']
+        if not isinstance(val, str) or not val.strip():
+            errors.append(f'{rel}: "image_style" must be a non-empty string')
 
     for int_field in ('duration_seconds', 'total_tokens', 'tokens_estimated'):
         if int_field in meta:

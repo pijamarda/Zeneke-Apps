@@ -94,6 +94,10 @@
             <dt class="col-sm-3">Image model</dt>
             <dd class="col-sm-9">{{ edition.image_model }}</dd>
         {% endif %}
+        {% if edition.image_style %}
+            <dt class="col-sm-3">Style</dt>
+            <dd class="col-sm-9">{{ edition.image_style }}</dd>
+        {% endif %}
         {% if edition.agent_model %}
             <dt class="col-sm-3">Agent</dt>
             <dd class="col-sm-9">{{ edition.agent_model }}</dd>

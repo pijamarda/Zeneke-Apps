@@ -41,6 +41,11 @@
                     </ul>
                 {% endif %}
                 <div class="d-flex flex-wrap gap-1">
+                    {% if latest.image_style %}
+                        <span class="badge text-bg-dark border border-secondary-subtle">
+                            <i class="bi bi-palette me-1"></i>{{ latest.image_style }}
+                        </span>
+                    {% endif %}
                     {% if latest.image_model %}
                         <span class="badge text-bg-dark border border-secondary-subtle">{{ latest.image_model }}</span>
                     {% endif %}
