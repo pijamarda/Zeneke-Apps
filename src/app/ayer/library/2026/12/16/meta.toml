@@ -1,0 +1,46 @@
+title = "Empty UN Podium, Google's AI Switch, Hubble's Nova, Bleached Reef & Spain's EMA Pick"
+generated_at = "2026-12-17T07:02:32Z"
+image_model = "Nano Banana 3"
+agent_model = "Antigravity"
+image_aspect_ratio = "16:9"
+duration_seconds = 119
+cost_usd_estimated = 0.07
+tokens_estimated = 9500
+image_prompt = """
+A richly detailed editorial magazine cover illustration in a painterly gouache and ink style (evoking The New Yorker and classic illustrated broadsheets), weaving five global and Spanish news stories from December 16, 2026 into one cohesive twilight panoramic composition, with NO text, NO words, NO letters, NO numbers, and NO watermarks anywhere in the image. Across the sweeping deep indigo twilight sky at the upper right, an edge-on luminous spiral galaxy stretches diagonally with a crisp sapphire-blue exploding star glowing just below its bright golden core, observed by the sleek silhouette of a silver-and-gold space telescope. On an arched glass-and-stone international council pavilion overlooking dusk city towers at the upper left, a dark-wood curved diplomatic lectern stands empty under a warm spotlight, holding a gleaming brass compass, a silver olive-branch wreath, and a halted glass hourglass. On a warm red-brick schoolhouse veranda at the lower left lined with blank slate chalkboards, a prominent vintage brass mechanical toggle lever is flipped cleanly downward to disconnect glowing multicolored neural light threads from a stack of open schoolbooks beside a golden balance scale. Curving across the center-lower foreground in crystal-clear luminous turquoise bay waters, a vibrant coral reef shelf transitions dramatically from rich coral-orange and magenta branching staghorn corals on one side to ghostly alabaster-white bleached coral formations beneath shimmering ripples. On a warm Iberian sandstone apothecary terrace at the lower right framed by Mediterranean olive branches, a classic white ceramic mortar and pestle draped in red-and-gold Spanish ribbons sits beside luminous emerald and amber glass medicine vials beneath a floating halo of twelve golden stars. Deep twilight indigos, warm Mediterranean golds, crisp ink linework, balanced wide 16:9 editorial layout.
+"""
+
+[[story]]
+headline = "UN faces first caretaker chief in 65 years as Security Council deadlocks"
+summary = "After an 11th failed straw poll on December 16 left the Security Council deadlocked over candidates to succeed Secretary-General António Guterres, the United Nations appeared set to appoint an interim caretaker leader for the first time since 1961. At a farewell press conference in New York, Guterres urged council reform and warned that nations must rely on the UN Charter as a compass."
+visual = "On the arched glass-and-stone pavilion at the upper left overlooking dusk city towers, an empty curved wooden lectern stands beneath a warm spotlight holding a brass compass, an olive-branch wreath, and a halted glass hourglass."
+source_name = "The Guardian"
+source_url = "https://www.theguardian.com/world/2026/dec/16/prospect-of-leaderless-un-exposes-deep-divisions-and-protracted-procedures"
+
+[[story]]
+headline = "Google agrees to $1 billion FTC settlement to let schools turn off AI"
+summary = "Google reached a $1 billion settlement with the U.S. Federal Trade Commission on December 16, agreeing to let K–12 schools and parents switch off AI Overviews, AI Mode, Lens, and Gemini chatbot features for children. Regulators alleged the company had enabled its Gemini chatbot by default for users under 13 without adequate school or parental consent."
+visual = "On a red-brick schoolhouse veranda at the lower left lined with slate chalkboards, a brass mechanical toggle lever is flipped downward to cut glowing rainbow neural light threads from open schoolbooks beside a golden balance scale."
+source_name = "Al Jazeera"
+source_url = "https://www.aljazeera.com/economy/2026/12/16/google-agrees-to-1bn-settlement-over-ai-use-in-schools"
+
+[[story]]
+headline = "NASA's Hubble images exploding star 2023ONO to gauge cosmic expansion"
+summary = "NASA published a new Hubble Space Telescope image on December 16 capturing Type Ia supernova 2023ONO as a small blue point below the bright core of edge-on spiral galaxy ESO 480-G11. The observation belongs to a 100-supernova survey across ultraviolet, visible, and infrared light designed to separate galactic dust from true brightness and refine the Hubble Constant."
+visual = "Across the deep indigo twilight sky at the upper right, a silver-and-gold space telescope points toward an edge-on luminous spiral galaxy with a crisp sapphire-blue exploding star shining directly below its golden core."
+source_name = "NASA"
+source_url = "https://science.nasa.gov/missions/hubble/nasas-hubble-catches-an-exploding-star/"
+
+[[story]]
+headline = "Great Barrier Reef faces severe bleaching amid fifth global heat event"
+summary = "Climate scientists warned on December 16 that the entire length of Australia's Great Barrier Reef faces severe coral bleaching in the coming months as warming oceans and an El Niño push reefs worldwide toward a fifth global heat-stress event. Forecasts from the Climate Risk Lab and Coral Reef Watch predict at least 30 percent of corals across the World Heritage site could bleach by February."
+visual = "Curving across the center foreground in luminous turquoise bay water, a coral reef shelf transitions from vibrant coral-orange and magenta staghorn corals on the left to ghostly alabaster-white bleached branches on the right."
+source_name = "The Guardian"
+source_url = "https://www.theguardian.com/environment/2026/dec/17/great-barrier-reef-faces-severe-coral-bleaching-amid-fifth-global-heat-stress-event"
+
+[[story]]
+headline = "Spain's María Jesús Lamas nominated to lead the European Medicines Agency"
+summary = "The Management Board of the European Medicines Agency nominated Spanish regulator María Jesús Lamas Díaz on December 16 to become the EU drug watchdog's next executive director. Lamas, who has led Spain's medicines agency AEMPS since 2018, is slated to assume the post in May 2027 following a European Parliament committee hearing."
+visual = "On a warm Iberian sandstone terrace framed by olive branches at the lower right, a white ceramic apothecary mortar and pestle draped in red-and-gold Spanish ribbons sits beside emerald and amber medicine vials beneath twelve golden stars."
+source_name = "RTVE"
+source_url = "https://www.rtve.es/noticias/20261216/agencia-europea-medicamentos-nomina-a-espanola-maria-jesus-lamas-como-nueva-directora-ejecutiva/17361160.shtml"
