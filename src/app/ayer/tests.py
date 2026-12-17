@@ -187,6 +187,16 @@ tokens_estimated = 6500
         self.assertEqual(library.sanitize_url('data:text/html,hi'), '')
         self.assertEqual(library.sanitize_url('not-a-url'), '')
 
+    def test_optional_image_style_parsing(self):
+        styled_meta = 'title = "Styled"\nimage_style = "  Risograph Screenprint  "\n'
+        write_edition(self.root, '2026-12-17', meta=styled_meta)
+        write_edition(self.root, '2026-12-16', meta='title = "Legacy"\n')
+
+        styled = library.get_edition('2026', '12', '17')
+        legacy = library.get_edition('2026', '12', '16')
+        self.assertEqual(styled.image_style, 'Risograph Screenprint')
+        self.assertEqual(legacy.image_style, '')
+
 
 class AyerViewTests(SimpleTestCase):
     def setUp(self):
@@ -334,6 +344,39 @@ tokens_estimated = 6500
             with self.subTest(url=url):
                 self.assertEqual(self.client.get(url).status_code, 404)
 
+    def test_image_style_displayed_when_present_and_omitted_when_absent(self):
+        styled_meta = FULL_META.replace(
+            'image_model = "Nano Banana 3"',
+            'image_model = "Nano Banana 3"\nimage_style = "Risograph Screenprint"',
+        )
+        write_edition(self.root, '2026-12-17', meta=styled_meta)
+        write_edition(self.root, '2026-12-16', meta=FULL_META)
+
+        # Index features styled latest edition and archive card
+        index_resp = self.client.get('/ayer/')
+        self.assertEqual(index_resp.status_code, 200)
+        self.assertContains(index_resp, 'Risograph Screenprint', count=2)
+        self.assertContains(index_resp, 'bi-palette', count=2)
+
+        # Year and month archive pages show the style badge only on the styled card
+        for archive_url in ('/ayer/2026/', '/ayer/2026/12/'):
+            with self.subTest(url=archive_url):
+                archive_resp = self.client.get(archive_url)
+                self.assertEqual(archive_resp.status_code, 200)
+                self.assertContains(archive_resp, 'Risograph Screenprint', count=1)
+                self.assertContains(archive_resp, 'bi-palette', count=1)
+
+        # Styled edition page renders the Style row under Generation details
+        styled_resp = self.client.get('/ayer/2026/12/17/')
+        self.assertEqual(styled_resp.status_code, 200)
+        self.assertContains(styled_resp, '<dt class="col-sm-3">Style</dt>')
+        self.assertContains(styled_resp, '<dd class="col-sm-9">Risograph Screenprint</dd>')
+
+        # Legacy edition without image_style omits the Style row
+        legacy_resp = self.client.get('/ayer/2026/12/16/')
+        self.assertEqual(legacy_resp.status_code, 200)
+        self.assertNotContains(legacy_resp, '<dt class="col-sm-3">Style</dt>')
+
 
 class ValidateAyerCommandTests(SimpleTestCase):
     def setUp(self):
@@ -402,5 +445,39 @@ source_url = "javascript:alert(1)"
 
         with self.assertRaises(CommandError):
             self.run_validate('--date', '2026-02-30')
+
+    def test_optional_image_style_validation(self):
+        from django.core.management.base import CommandError
+
+        valid_meta = FULL_META.replace(
+            'image_model = "Nano Banana 3"',
+            'image_model = "Nano Banana 3"\nimage_style = "Ligne Claire Comic"',
+        )
+        write_edition(self.root, '2026-12-17', meta=valid_meta)
+        self.assertIn('2026-12-17 is valid', self.run_validate('--date', '2026-12-17'))
+
+        # Omitted image_style stays valid (backward compatibility)
+        write_edition(self.root, '2026-12-16', meta=FULL_META)
+        self.assertIn('2026-12-16 is valid', self.run_validate('--date', '2026-12-16'))
+
+        # Blank string fails
+        blank_meta = FULL_META.replace(
+            'image_model = "Nano Banana 3"',
+            'image_model = "Nano Banana 3"\nimage_style = "   "',
+        )
+        write_edition(self.root, '2026-12-18', meta=blank_meta)
+        with self.assertRaises(CommandError) as ctx:
+            self.run_validate('--date', '2026-12-18')
+        self.assertIn('"image_style" must be a non-empty string', str(ctx.exception))
+
+        # Non-string value fails
+        non_str_meta = FULL_META.replace(
+            'image_model = "Nano Banana 3"',
+            'image_model = "Nano Banana 3"\nimage_style = 123',
+        )
+        write_edition(self.root, '2026-12-19', meta=non_str_meta)
+        with self.assertRaises(CommandError) as ctx:
+            self.run_validate('--date', '2026-12-19')
+        self.assertIn('"image_style" must be a non-empty string', str(ctx.exception))
 
 

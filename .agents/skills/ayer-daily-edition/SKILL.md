@@ -80,27 +80,67 @@ squash-merges into `main`, and deploys to `apps.zeneke.com`.
      - `source_name` (publication name, e.g. `Reuters`, `BBC`, `El País`, `RTVE`)
      - `source_url` (a real, verified `https://` URL from search results)
 
-5. **Compose the multi-story prompt and generate the illustration**:
+5. **Select the day's illustration style, compose the prompt, and generate the artwork**:
 
-   - Write one cohesive, rich **English** prompt weaving all 3–5 selected
-     stories into a single editorial illustration (think *The New Yorker* /
-     illustrated magazine cover or detailed panoramic scene — e.g., a space
-     discovery glowing in the upper sky, a financial milestone rendered as a
-     playful visual metaphor in the mid-ground, a cultural tribute in the
-     foreground).
+   - **Deterministic 3-style rotation**: Compute the canonical `image_style`
+     from the target event date (`edition_date.toordinal() % 3`) using this
+     fish- and bash-compatible command:
+     ```sh
+     python3 -c "import datetime, sys; d = datetime.date.fromisoformat(sys.argv[1]); print(('Risograph Screenprint', 'Ligne Claire Comic', 'Linocut Print')[d.toordinal() % 3])" "<YYYY-MM-DD>"
+     ```
+     This maps `0` → `Risograph Screenprint`, `1` → `Ligne Claire Comic`, and
+     `2` → `Linocut Print` so consecutive calendar days always cycle cleanly
+     across month and year boundaries.
+
+   - **Style prompt recipes** (apply the selected style verbatim in medium,
+     panel geometry, and contrast):
+     - **`Risograph Screenprint`** (`toordinal() % 3 == 0`):
+       4-color Risograph screenprint editorial montage on warm cream archival
+       paper with tactile halftone dot grain and subtle overprint registration
+       charm. Lay out the 3–5 stories in an asymmetrical Swiss rectangular grid
+       with crisp off-white gutters separating each panel. Use deep charcoal or
+       indigo key ink plus 2–3 vivid spot inks tailored to the day's mood (vary
+       spot accents day to day, e.g. vermilion/teal/ochre, cobalt/coral/gold, or
+       emerald/crimson/amber). Flat graphic shapes, bold contrast, no muddy
+       airbrushed gradients.
+     - **`Ligne Claire Comic`** (`toordinal() % 3 == 1`):
+       Franco-Belgian *ligne claire* editorial comic montage set in bright,
+       crisp daylight. Use uniform, clean black ink outlines of even weight,
+       flat saturated cel colors, sharp architectural and object storytelling,
+       and zero twilight gloom or soft hazy shading. Arrange the 3–5 stories in
+       interlocking rectangular and inset comic panels separated by thin crisp
+       white borders, varying the daylight color palette to fit each story.
+     - **`Linocut Print`** (`toordinal() % 3 == 2`):
+       Hand-carved linocut relief print editorial montage on stark ivory
+       printmaking paper. Use bold carved black ink blockwork, visible gouge
+       texture, dramatic black-and-white negative space, and dynamic diagonal
+       panel cuts separating the 3–5 stories. Accent with 3 vivid flat spot
+       colors tailored to the day's stories (vary the accents day to day, e.g.
+       crimson/cobalt/ochre or teal/vermilion/mustard) for crisp visual pop.
+
+   - **Anti-repetition rules**:
+     - Anchor every panel in concrete, story-specific objects, interiors,
+       landmarks, tools, or scenes rather than defaulting to generic
+       neoclassical capitols, coastal bays, forests, or starry twilight skies.
+     - Vary the accent spot colors across days to suit the news rather than
+       reusing identical palettes.
+
    - **Tone & safety rules**:
      - Keep every scene tasteful and non-explicit.
      - Depict sad, tragic, or sensitive news (such as the passing of a notable
        person, disasters, or conflicts) **symbolically and respectfully** (for
        example, a warm spotlight on an empty director's chair or a quiet floral
        tribute), never with graphic violence or disturbing imagery.
-     - Avoid asking for dense text overlays or newspaper paragraphs inside the
-       artwork (no text, words, letters, numbers, or watermarks).
+     - Strictly forbid text overlays inside the artwork: **no text, words,
+       letters, numbers, captions, speech bubbles, newspaper headlines, or
+       watermarks**.
+
    - Generate the image with `generate_image` using `AspectRatio: "16:9"` and
      `ImageName: "ayer_<YYYY>_<MM>_<DD>"`.
-   - Inspect the generated image with `view_file` to verify quality and that
-     all selected stories are visibly represented without garbled text or
-     undesired artifacts. Regenerate once if clearly broken.
+   - Inspect the generated image with `view_file` to verify that the chosen
+     style is clearly rendered, every selected story is visibly represented, and
+     there is no garbled text, speech bubbles, or broken panels. Regenerate once
+     if clearly broken.
 
 6. **Save compressed image and measure elapsed time**:
 
@@ -129,11 +169,13 @@ squash-merges into `main`, and deploys to `apps.zeneke.com`.
      and thinking tokens (typically `$0.05`–`$0.08` total, rounded to 2–3
      decimals).
 
-   Write `src/app/ayer/library/<YYYY>/<MM>/<DD>/meta.toml`:
+   Write `src/app/ayer/library/<YYYY>/<MM>/<DD>/meta.toml`, recording the exact
+   canonical `image_style` printed in step 5:
    ```toml
    title = "Short cohesive title for the day's edition"
    generated_at = "<UTC ISO-8601 timestamp, e.g. 2026-12-14T07:05:12Z>"
    image_model = "Nano Banana 3"
+   image_style = "<Risograph Screenprint | Ligne Claire Comic | Linocut Print>"
    agent_model = "Antigravity"
    image_aspect_ratio = "16:9"
    duration_seconds = 68
@@ -181,6 +223,6 @@ squash-merges into `main`, and deploys to `apps.zeneke.com`.
 
 10. **Report the outcome**:
 
-    Summarize the event date, edition title, stories drawn, duration,
-    estimated cost/tokens, branch name, PR URL, and target live URL
+    Summarize the event date, edition title, `image_style`, stories drawn,
+    duration, estimated cost/tokens, branch name, PR URL, and target live URL
     (`https://apps.zeneke.com/ayer/<YYYY>/<MM>/<DD>/`).
