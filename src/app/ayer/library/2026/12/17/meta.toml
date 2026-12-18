@@ -1,0 +1,47 @@
+title = "Veto Overridden, AI Math, TikTok Fined, ECB Hikes & Madrid Search"
+generated_at = "2026-12-18T07:03:04Z"
+image_model = "Nano Banana 3"
+image_style = "Linocut Print"
+agent_model = "Antigravity"
+image_aspect_ratio = "16:9"
+duration_seconds = 132
+cost_usd_estimated = 0.07
+tokens_estimated = 9500
+image_prompt = """
+Hand-carved linocut relief print editorial montage on stark ivory printmaking paper, weaving five global and Spanish news stories from December 17, 2026 across a bold 16:9 panoramic composition with strictly NO text, NO words, NO letters, NO numbers, NO digits, NO captions, NO speech bubbles, and NO watermarks anywhere in the image. Use bold carved black ink blockwork, crisp visible gouge chisel texture, dramatic black-and-white negative space, and sharp dynamic diagonal ivory paper cuts separating five interlocking panels, accented exclusively with three vivid flat spot colors: terracotta vermilion, Prussian teal, and warm saffron. Upper-left diagonal panel: inside an intimate carved oak legislative bench, an overturned terracotta-vermilion wax stamp rests upside down beside brass balance scales tipped decisively upward and an unlatched iron archive drawer spilling blank ivory dossier folders with cut vermilion ribbons. Center-top diagonal panel: across a deep carved-black slate, luminous geometric spiral arcs and harmonic wave curves meet a faceted Prussian-teal optical prism projecting beams onto looping blank punch-hole paper tape beside a brass drafting compass. Upper-right diagonal panel: an upright handheld phone frame depicting three spinning mechanical slot-machine reels marked only with simple star, crescent, and lightning icons is jammed mid-spin by a heavy warm-saffron gavel and a solid Prussian-teal padlock. Lower-left diagonal panel: inside an angular modern vault chamber, stacked warm-saffron coin columns stand beside a heavy brass pressure-gauge dial with blank tick marks whose terracotta-vermilion needle points steeply upward above stylized carved flame tongues under a copper boiler valve. Lower-right diagonal panel: beside a wrought-iron Madrid stone doorway, a floating circular halo of twelve warm-saffron stars shines above an open steel evidence briefcase, ribboned contract folders tied in red-and-gold cord, and a magnifying glass over blank stamped pages. Crisp hand-carved relief printmaking aesthetic, bold contrast, flat spot colors only.
+"""
+
+[[story]]
+headline = "U.S. Congress overrides Trump's veto to enact Epstein transparency law"
+summary = "The U.S. House (415–5) and Senate (98–1) voted by overwhelming bipartisan margins on December 17 to overturn President Donald Trump's veto of the Epstein Files Transparency Act II. Enacted without the president's signature—only the 113th veto override in U.S. history—the law gives lawmakers and survivors legal tools to demand unredacted Justice Department records."
+visual = "In the upper-left diagonal panel, an overturned terracotta-vermilion wax stamp rests on a carved oak legislative bench beside brass balance scales and an open archive drawer spilling dossier folders with cut red ribbons."
+source_name = "Al Jazeera"
+source_url = "https://www.aljazeera.com/news/2026/12/17/congress-overrides-trumps-epstein-files-veto-what-happens-next"
+
+[[story]]
+headline = "Science names AI's revolution in mathematics its 2026 Breakthrough of the Year"
+summary = "The journal Science named artificial intelligence's transformation of mathematical research its 2026 Breakthrough of the Year on December 17, highlighting AI-assisted advances on long-unsolved problems including the 167-year-old Riemann hypothesis and Navier–Stokes equations. The publication and mathematicians noted that sprawling formal proofs spanning millions of lines of Lean code remain hard to interpret and still await thorough peer review."
+visual = "In the center-top diagonal panel, carved geometric spiral arcs and harmonic wave curves surround a faceted Prussian-teal prism projecting beams onto looping perforated verification tape and a brass drafting compass."
+source_name = "EurekAlert!"
+source_url = "https://www.eurekalert.org/news-releases/1155717"
+
+[[story]]
+headline = "EU hits TikTok with record $2 billion fine over addictive design"
+summary = "European Union regulators fined TikTok €1.9 billion ($2 billion) on December 17 under the Digital Services Act, the bloc's largest penalty under the rulebook to date. Finding that infinite scroll and autoplay operate like a 24/7 slot machine harming young users' sleep and well-being, Brussels ordered TikTok to submit a redesign plan by late May while the company vowed to appeal."
+visual = "In the upper-right diagonal panel, an upright smartphone frame showing three spinning slot-machine reels marked with stars, crescents, and lightning bolts is jammed mid-spin by a golden gavel and a Prussian-teal padlock."
+source_name = "PBS NewsHour"
+source_url = "https://www.pbs.org/newshour/world/eu-fines-tiktok-2-billion-as-regulators-target-features-that-keep-users-scrolling"
+
+[[story]]
+headline = "ECB raises interest rates to 2.75% amid persistent energy inflation"
+summary = "The European Central Bank raised its three key interest rates by 25 basis points on December 17—lifting the deposit rate to 2.75%, main refinancing operations to 2.90%, and marginal lending to 3.15%—marking its third hike of 2026. Citing a persistent energy shock that pushed projected euro-area inflation to 3.1% for 2026 and 2027, the Governing Council signaled a data-dependent, meeting-by-meeting approach."
+visual = "In the lower-left diagonal panel, stacked golden coin pillars inside an angular vault stand beside a brass pressure-gauge dial climbing steeply toward the red zone above carved flame tongues and copper boiler pipes."
+source_name = "European Central Bank"
+source_url = "https://www.ecb.europa.eu/press/pr/date/2026/html/ecb.mp261217~97b834c192.en.html"
+
+[[story]]
+headline = "EU prosecutors and Spanish police search Vox's Madrid HQ in fraud probe"
+summary = "European Public Prosecutor's Office (EPPO) investigators backed by Spain's National Police economic crime unit (UDEF) searched Vox's Madrid headquarters for more than ten hours on December 17 over suspected EU budget fraud, misappropriation of funds, and document forgery tied to European Parliament assistant contracts. The operation followed a request to lift Vox MEP Jorge Buxadé's immunity and coincided with PP–Vox power-transfer talks with Spain's caretaker government at Moncloa."
+visual = "In the lower-right diagonal panel, a Madrid stone doorway arch framing twelve golden European stars overlooks an open steel evidence briefcase, ribboned contract folders tied in red-and-gold cord, and a magnifying glass over stamped pages."
+source_name = "The Guardian"
+source_url = "https://www.theguardian.com/world/2026/dec/17/eu-prosecutors-raid-vox-party-hq-inquiry-spain-madrid"
