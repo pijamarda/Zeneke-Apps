@@ -1,0 +1,57 @@
+title = "AI Warning, Japan's Buildup, Lords Reform, Dunesday & Barcelona Talks"
+generated_at = "2026-12-19T07:01:43Z"
+image_model = "Nano Banana 3"
+image_style = "Risograph Screenprint"
+agent_model = "Antigravity"
+image_aspect_ratio = "16:9"
+duration_seconds = 76
+cost_usd_estimated = 0.07
+tokens_estimated = 9800
+image_prompt = """
+A 4-color Risograph screenprint editorial montage on warm cream archival paper with tactile halftone dot grain, crisp ink trap edges, and subtle overprint registration charm, arranged in an asymmetrical Swiss rectangular grid of five distinct rectangular panels separated by clean, crisp off-white gutters. Strictly use ONLY four flat spot inks on warm cream paper: deep midnight indigo (key ink), emerald green, radiant coral-orange, and warm marigold gold, layering them with halftone stippling and clean overprint overlaps. Flat graphic shapes, bold contrast, sharp modernist Swiss editorial design, zero muddy airbrushed gradients. Strictly NO text, NO words, NO letters, NO numbers, NO digits, NO captions, NO speech bubbles, NO logos, NO newspaper headlines, NO signatures, and NO watermarks anywhere inside any panel or border—every paper sheet, badge, crate, blueprint, screen, and dial must remain completely blank of markings.
+
+Panel 1 (top-left, wide rectangular panel): An AI safety researcher's minimalist desk seen in crisp isometric perspective, showing an unplugged coiled midnight-indigo power cable resting beside a completely blank cream security lanyard badge and unmarked stacked notebooks; behind a sharp emerald-green server rack with tiny marigold indicator dots, a window reveals the stark geometric silhouette of a concrete nuclear cooling tower ringed by pulsing coral-orange concentric warning arcs.
+
+Panel 2 (top-right, medium rectangular panel): A crisp architectural cutaway of a modern minimalist Japanese civil-defense shelter and preparedness room framed by a coral-orange sun disc and subtle emerald concentric radar arcs. Inside sit neatly stacked blank cream-and-indigo emergency supply crates, water jugs, a folded cot, a glowing marigold paper lantern, a tiny white origami crane, and an unlabeled drafting blueprint showing only pure geometric architectural lines.
+
+Panel 3 (bottom-left, medium rectangular panel): A geometric cutaway of the British Parliament's historic upper chamber in London, featuring orderly rows of empty coral-orange tufted leather benches beneath Gothic emerald-and-indigo trefoil arches; in the foreground sit a stylized marigold-gold royal crown resting respectfully on a velvet cushion opposite a sleek modern midnight-indigo ballot box with a single blank cream ballot slipping into its top slot.
+
+Panel 4 (bottom-center, wide rectangular focal panel): A joyful retro cinema montage celebrating a blockbuster sci-fi double feature, framed at top and bottom by clean horizontal celluloid film-strip sprocket borders. A bold diagonal projector light beam splits the widescreen frame: the left half shows sweeping sculpted marigold-gold and coral-orange desert sand dunes under two giant stylized setting orbs and a tiny windswept traveler silhouette; the right half shows an emerald-green circular cosmic energy portal radiating starburst rays and sleek geometric planetary rings with zero characters or logos.
+
+Panel 5 (bottom-right, tall-ish rectangular panel): A serene sunlit Catalan Gothic palace courtyard archway in Barcelona, rendered with crisp cream-and-indigo stone colonnades and a terracotta pot holding a bright emerald citrus tree dotted with coral-orange oranges. Inside the vaulted gallery, two empty wooden armchairs face each other across a round polished table holding a single neatly closed blank portfolio tied with marigold ribbon and a small brass desk key, symbolizing quiet institutional dialogue.
+"""
+
+[[story]]
+headline = "Google DeepMind safety lead resigns, warning of 'AI Chernobyl'"
+summary = "On December 18, The Guardian reported that Neel Nanda, a lead on Google DeepMind's mechanistic interpretability team, resigned to join AI risk evaluator METR. Warning that intense industry competition could trigger an 'AI Chernobyl'—such as rogue AI agents targeting power grids or critical infrastructure—he urged slowing development so safety research and oversight can catch up."
+visual = "In the top-left panel, an unplugged coiled power cable rests beside a blank security lanyard badge and unmarked notebooks across from an emerald server rack, while a window frames a nuclear cooling tower ringed by pulsing coral-orange warning arcs."
+source_name = "The Guardian"
+source_url = "https://www.theguardian.com/technology/2026/dec/18/google-ai-researcher-resigns-slowdown"
+
+[[story]]
+headline = "Japan unveils record ¥66.3 trillion defense plan, urges society to prepare for conflict"
+summary = "Japan's cabinet approved an overhaul of three national security and defense documents on December 18, raising five-year defense spending to a record ¥66.3 trillion ($411 billion)—a 54% jump from the 2022 plan. Citing China as Japan's 'greatest strategic challenge,' the strategy urges local governments, businesses, and citizens to expand evacuation shelters, stockpile food, fuel, and medicine, and safeguard vital infrastructure."
+visual = "In the top-right panel, a minimalist Japanese civil-defense room cutaway framed by a coral-orange sun disc and emerald radar arcs holds stacked supply crates, water jugs, a folded cot, a glowing marigold paper lantern, a white origami crane, and an unlabeled architectural blueprint."
+source_name = "The Guardian"
+source_url = "https://www.theguardian.com/world/2026/dec/18/japan-announces-record-defence-spending-tells-citizens-prepare-for-conflict"
+
+[[story]]
+headline = "UK PM Andy Burnham stands firm on abolishing House of Lords after rare royal caution"
+summary = "British Prime Minister Andy Burnham told the BBC on December 18 that the UK 'cannot become a museum state,' defending his plan to replace the 700-year-old unelected House of Lords with an elected Senate before the next general election. His remarks followed an unusual Buckingham Palace statement voicing concern over safeguarding the chamber's legislative scrutiny and experience."
+visual = "In the bottom-left panel, empty coral-orange tufted leather benches line a cutaway of Westminster's Gothic upper chamber, with a stylized marigold-gold crown on a velvet cushion facing a midnight-indigo ballot box receiving a blank cream ballot."
+source_name = "The Guardian"
+source_url = "https://www.theguardian.com/politics/2026/dec/18/andy-burnham-plan-to-abolish-lords-charles-intervention"
+
+[[story]]
+headline = "'Dunesday' draws global crowds as Avengers: Doomsday and Dune: Part Three collide"
+summary = "Marvel's Avengers: Doomsday and the sci-fi trilogy finale Dune: Part Three opened side by side in North American theaters on December 18, sparking a 'Barbenheimer'-style cinema moment dubbed 'Dunesday.' Avengers: Doomsday topped the U.S. preview record with an estimated $75 million and posted a UK opening-day mark of £12.1 million ($15.4 million), lifting hopes for a record-setting box office weekend."
+visual = "In the bottom-center panel framed by horizontal celluloid film-strip sprockets, a diagonal projector beam splits sweeping marigold-and-coral desert dunes under glowing setting orbs from a spinning emerald cosmic portal ringed with stars and planets."
+source_name = "The Guardian"
+source_url = "https://www.theguardian.com/film/2026/dec/18/dunesday-huge-box-office-returns-avengers-doomsday-dune-3"
+
+[[story]]
+headline = "Puigdemont resigns Catalan Parliament seat and meets Illa at Palau de la Generalitat"
+summary = "Six days after returning from Belgium following final application of Spain's amnesty law, Junts leader Carles Puigdemont attended his first Catalan Parliament plenary since 2017 on December 18 and resigned his seat, saying Catalonia needs 'more street than seat.' Hours later, Catalan President Salvador Illa hosted him for a nearly two-hour cordial meeting and lunch at the Palau de la Generalitat in Barcelona—their first official encounter in Catalonia."
+visual = "In the bottom-right panel, a sunlit Catalan Gothic palace courtyard archway with a potted emerald tree bearing coral-orange oranges frames two empty wooden armchairs facing each other across a table holding a ribbon-tied blank portfolio and a small brass key."
+source_name = "EFE"
+source_url = "https://efe.com/espana/2026-12-18/carles-puigdemont-parlament/"
