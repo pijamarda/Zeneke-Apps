@@ -1,0 +1,57 @@
+title = "Black Sea Drones, Dune Pulled, Tel Aviv Unrest, Mars Water & Storm Diane"
+generated_at = "2026-12-20T07:01:55Z"
+image_model = "Nano Banana 3"
+image_style = "Ligne Claire Comic"
+agent_model = "Antigravity"
+image_aspect_ratio = "16:9"
+duration_seconds = 82
+cost_usd_estimated = 0.07
+tokens_estimated = 9900
+image_prompt = """
+A Franco-Belgian ligne claire editorial comic montage in 16:9 aspect ratio, inspired by classic European clear-line comic art, set entirely in bright, crisp daylight across every panel. Strictly use uniform, clean black ink outlines of even weight, flat saturated cel colors, sharp architectural and object-driven storytelling, crisp geometric shadows, and zero twilight gloom, zero soft airbrushed gradients, zero cross-hatching clutter, and zero hazy shading. Arrange five interlocking rectangular and inset comic panels separated by thin, crisp pure white borders, giving each story its own distinct daylight color palette. Strictly NO text, NO words, NO letters, NO numbers, NO digits, NO captions, NO speech bubbles, NO sound effects, NO logos, NO flags with symbols, NO signatures, and NO watermarks anywhere inside any panel or border—every placard, marquee board, sign, screen, film canister, buoy, vessel hull, and poster frame must remain completely blank of all writing or markings.
+
+Panel 1 (top-left, wide rectangular panel, cool azure sky & steel-teal sea palette): A high-altitude daylight view over the Black Sea entrance to a Danube delta stone breakwater and distant yellow coastal beacon. Below, a slate-red commercial tanker glides on flat geometric teal waves trailing a neat stylized puff of pale ivory comic smoke from its rear deck, flanked by a bright rescue-yellow tugboat. High above in the crisp cobalt-and-azure sky, a sleek silver delta-wing fighter jet with sharp motion lines climbs past a small broken dark quad-wing surveillance drone silhouette, symbolizing airspace interception without explosions or violence.
+
+Panel 2 (top-right, medium rectangular panel, pale sandstone, terracotta & sunlit red-velvet interior palette): An architectural cutaway of a grand Beijing cinema lobby bathed in bright daylight streaming through tall geometric glass doors. Inside sits a sleek brass cinema stanchion with taut crimson velvet barrier ropes blocking entry to an empty scarlet auditorium doorway, beside a closed blank steel film-reel canister resting on a pedestal and a completely blank cream marquee lightbox mounted overhead. Beside the velvet rope stands a wooden tailor's mannequin draped in a striking sculpted saffron-yellow and deep maroon monastic-inspired sci-fi robe with sweeping pleated folds, capturing a cultural controversy with calm graphic precision.
+
+Panel 3 (bottom-left, medium rectangular panel, crisp sunlit alabaster, dusty ochre & bright sky-blue palette): A wide architectural perspective of a modern Tel Aviv highway overpass framed by clean white Bauhaus balcony apartments and green palm fronds under a pale midday sky. Along the blocked concrete highway sit neat orange-and-white striped traffic barriers, scattered blank white wooden protest placards resting upright against concrete dividers, and a graceful, dramatic arc of flat cerulean-blue water-cannon spray sweeping across the empty asphalt in crisp comic droplets beside a parked ivory utility truck. Keep the scene peaceful, symbolic, and non-violent with no crowd brawls, no weapons, no flags, and no injured figures.
+
+Panel 4 (center-bottom, tall inset rectangular focal panel, warm apricot, rust-terracotta & electric cyan palette): A crisp scientific cross-section of a sunlit Martian crater canyon under a bright apricot-to-sky-blue daylight sky. On the upper rust-orange rocky plateau stands a detailed ivory-and-slate six-wheeled planetary rover extending its articulated mechanical arm over layered sedimentary strata; high in the corner orbits a geometric gold-foil solar-paneled satellite. Below the horizontal ground line, the geological cutaway reveals sweeping ochre, plum, and cinnamon rock bands cradling a vivid electric-cyan underground pocket of glistening liquid meltwater and crystalline ice.
+
+Panel 5 (bottom-right, wide-ish tall rectangular panel, crisp sea-jade, slate-gray daylight & vermilion palette): A dramatic Asturian northern Spanish rocky coast lashed by a winter Atlantic gale under sweeping crisp pale-gray and cream daylight clouds. Anchored on dark charcoal cliffs stands a crisp red-and-white horizontally striped coastal lighthouse beside a closed wrought-iron harbor gate with yellow hazard bollards and bright coral-orange life buoys mounted on a concrete seawall promenade. Towering stylized sea-jade Hergé-style waves erupt upward into sharp white foaming crests against the stone breakwater, while coastal pine trees bend sharply sideways across crisp black graphic wind-streak lines.
+"""
+
+[[story]]
+headline = "Romania blames Russia for Black Sea drone attacks on three merchant ships as F-16s intercept UAV"
+summary = "Romanian President Nicușor Dan stated on December 19 that there is 'no doubt' Russia launched the previous day's drone strikes on three commercial vessels near the port of Sulina, leaving the captain of the Panamanian-flagged tanker Oris Sofi missing after a fire broke out. Later on Saturday, Romanian F-16 fighter jets shot down another drone that entered Romanian airspace over the Black Sea, drawing condemnation from EU leaders António Costa and Ursula von der Leyen."
+visual = "In the top-left panel, a sleek silver delta-wing fighter jet climbs past a dark quad-wing drone above the Danube delta breakwater, while a red-hulled commercial tanker trailing pale ivory smoke glides beside a yellow rescue tugboat."
+source_name = "The Guardian"
+source_url = "https://www.theguardian.com/world/2026/dec/20/ukraine-war-briefing-romania-has-no-doubt-russia-is-responsible-for-drone-attacks-on-black-sea"
+
+[[story]]
+headline = "China cancels Dune: Part Three premiere and early screenings amid Dalai Lama robe controversy"
+summary = "The official Dune: Part Three Weibo account confirmed on December 19 that the film's Beijing premiere—expected to host director Denis Villeneuve—and upcoming screening events were canceled due to 'event adjustments,' alongside pre-screenings pulled in Shanghai, Shenzhen, and Beijing's China National Film Museum. Industry reports and China's state-run Global Times linked the cancellations to costume designer Jacqueline West's recent interviews noting that a monk-like robe worn by Timothée Chalamet was inspired by the Dalai Lama."
+visual = "In the top-right panel, brass stanchions with crimson velvet ropes block an empty scarlet-curtained cinema auditorium beneath a blank cream marquee, beside a metal film reel on a stone pedestal and a mannequin draped in a saffron-and-maroon monastic robe."
+source_name = "CBS News"
+source_url = "https://www.cbsnews.com/news/dune-part-three-china-cancelled-dalai-lama/"
+
+[[story]]
+headline = "Twenty-nine police injured as thousands rally in Tel Aviv against new Israeli government"
+summary = "On December 19, between 7,000 and 8,000 supporters of former Prime Minister Benjamin Netanyahu rallied on Tel Aviv's Kaplan Street and the Ayalon Highway in the biggest demonstration since Gadi Eisenkot took office with a broad coalition backed by Arab lawmakers. Clashes broke out as officers fired water cannon to clear blocked roads and rail lines, injuring 29 police officers and leading to more than 20 arrests as Eisenkot called for calm."
+visual = "In the bottom-left panel, a sunlit Tel Aviv highway overpass framed by Bauhaus balconies and palms is closed with orange-and-white barriers and blank wooden protest placards, as an ivory utility truck arcs cerulean water-cannon spray across the empty asphalt."
+source_name = "The Guardian"
+source_url = "https://www.theguardian.com/world/2026/dec/19/six-police-injured-during-tel-aviv-protests-against-new-israeli-government"
+
+[[story]]
+headline = "Science review finds Mars repeatedly hosted habitable environments—and pockets may persist today"
+summary = "A major review in Science by CU Boulder's Bethany Ehlmann and Harvard's Robin Wordsworth, highlighted on December 19, synthesized six decades of orbiter and rover data to conclude that Mars alternated between warm, wet and cold, dry eras driven by ±10–15° swings in axial tilt. The authors identified more than a dozen habitable environments—rivers, lakes, and aquifers—over Mars's first two billion years and noted that hidden ice-melt pockets could potentially sustain microbial life even today."
+visual = "In the tall center-bottom inset panel, a six-wheeled planetary rover with an articulated arm perches atop a sunlit Martian canyon beneath an orbiting gold-foil satellite, above a geological cutaway revealing a bright cyan underground pocket of meltwater and ice."
+source_name = "ScienceDaily"
+source_url = "https://www.sciencedaily.com/releases/2026/12/261215225728.htm"
+
+[[story]]
+headline = "Storm Diane batters northern Spain with 9-meter waves and 105 km/h winds under red alert"
+summary = "Atlantic Storm Diane lashed Spain's northern coast on December 19, generating 9-meter waves and wind gusts up to 105 km/h along Asturias, according to EFE and meteorological agency AEMET. Under a red coastal warning for swells up to 12 meters, authorities closed the Port of Avilés, shut parks and beach access in Gijón, activated the Platerpa emergency plan, and sent ES-Alert warnings to coastal municipalities."
+visual = "In the bottom-right panel, towering stylized sea-jade waves erupt in white foam against a rocky Asturian seawall promenade lined with coral-orange life buoys, yellow bollards, and a closed wrought-iron harbor gate below a red-and-white striped lighthouse and wind-bent pines."
+source_name = "EFE"
+source_url = "https://www.infobae.com/espana/agencias/2026/12/19/diane-deja-olas-de-nueve-metros-y-vientos-de-105-kilometros-por-hora-en-la-costa-asturiana/"
