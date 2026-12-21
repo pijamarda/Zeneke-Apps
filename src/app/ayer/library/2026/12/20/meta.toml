@@ -1,0 +1,59 @@
+title = "Kerch Bridge, Beirut Rally, AI Chip Bill, Frankie Valli & Spain Pardon"
+generated_at = "2026-12-21T07:02:15Z"
+image_model = "Nano Banana 3"
+image_style = "Linocut Print"
+agent_model = "Antigravity"
+image_aspect_ratio = "16:9"
+duration_seconds = 78
+cost_usd_estimated = 0.07
+tokens_estimated = 9600
+image_prompt = """
+Hand-carved linocut relief print editorial montage on stark ivory printmaking paper, depicting five major global and Spanish news stories from December 20, 2026 in a cohesive 16:9 widescreen composition. Use bold carved black ink blockwork, expressive visible gouge chisel texture, dramatic black-and-white negative space, and crisp dynamic diagonal ivory paper cuts separating five interlocking slanted panels. Accent exclusively with three vivid flat spot colors tailored to the day's stories—cobalt blue, carmine crimson, and amber gold—with crisp solid ink coverage, zero airbrushed gradients, zero watercolor washes, and zero muddy shading. Strictly NO text, NO words, NO letters, NO numbers, NO digits, NO captions, NO speech bubbles, NO newspaper headlines, NO logos, NO symbols on flags, and NO watermarks anywhere in the image; every banner, scroll, folio, crate, record sleeve, and gauge must remain completely blank of writing or typography.
+
+Panel 1 (upper-left diagonal panel): A dramatic close architectural view of a sweeping cobalt-blue steel railway arch bridge spanning carved black ink strait waves; a section of iron railroad track and truss tie hangs sharply parted at the bridge deck with a stylized carved plume of stark ivory steam curling upward as three small dark flat-black quad-rotor drone silhouettes circle high against stark carved-ivory sky streaks. Keep the scene bold, graphic, and free of gore or fiery chaos.
+
+Panel 2 (lower-left diagonal panel): A sunlit Mediterranean Beirut courtyard framed by carved black stone arcade arches, louvered shutters, and bold fronded palm silhouettes; behind sharp crisscross metal street barricades, a dense crowd of simplified ink-cut figures raises a rhythmic sea of completely blank amber-gold cloth pennants and blank carmine-crimson placards—symbolizing a massive peaceful civic standoff with zero violence, zero text, and zero recognizable writing or emblems.
+
+Panel 3 (tall central slanted diamond-cut focal panel): Inside a bold geometric export vault, a monumental cobalt-blue silicon microchip wafer etched with intricate blank carved-ivory circuit pathways sits nested inside an open slatted steel shipping crate clamped shut by an oversized amber-gold brass padlock. Around its upper corners, a curved parabolic radar dish sweeps clean concentric cobalt-blue and carmine-crimson tracking arcs across black-and-ivory gouged negative space.
+
+Panel 4 (upper-right diagonal panel): A respectful, luminous theatrical stage tribute: a classic ribbed chrome standing microphone on a slim black pedestal sits centered inside a dramatic diagonal beam of warm amber-gold spotlight cutting through heavily gouged velvet-black stage curtains. Beside the stand rests a half-pulled glossy black vinyl record emerging from a completely blank carmine-crimson paper sleeve, accented by four simple symmetrical stylized leaf icons—a tiny cobalt bud, gold sun-leaf, crimson maple leaf, and stark ivory winter sprig—carved gently into the dark background curtain.
+
+Panel 5 (lower-right diagonal panel): Inside an austere Madrid judicial study on a solid carved black walnut table, an ornate blank ivory parchment scroll wrapped in a coiled amber-gold silk cord is sealed with a prominent embossed carmine-crimson wax stamp beside an antique brass skeleton key resting on the ribbon; behind it stand sharply carved amber-gold brass scales of justice, a heavy wooden judge's gavel, and neatly stacked blank ivory legal folios illuminated by a cobalt-blue window-mullion shadow.
+
+Authentic relief printmaking feel, crisp sharp registration, powerful graphic contrast, unified editorial poster composition.
+"""
+
+[[story]]
+headline = "Ukraine strikes Kerch Bridge rail line with drones and rockets, halting trains"
+summary = "Ukrainian forces attacked the Kerch Bridge linking Russia to annexed Crimea for the second time in three days on December 20, deploying roughly 200 drones and rockets and halting rail traffic across the span. The strike coincided with Russian drone attacks killing four in Zaporizhzhia and U.S. intelligence assessments linking Russia's GRU to the deadly December 12 explosives-factory blast in Barič, Serbia."
+visual = "In the upper-left diagonal panel, a sweeping cobalt-blue steel railway arch bridge spans carved black strait waves with a severed central deck section, a rising ivory steam plume, and three flat-black quad-rotor drones circling overhead."
+source_name = "The Guardian"
+source_url = "https://www.theguardian.com/world/2026/dec/20/ukraine-fresh-attack-kerch-bridge-russia-europe-tensions"
+
+[[story]]
+headline = "One killed after 200,000 join Hezbollah anti-government rally in Beirut"
+summary = "Roughly 200,000 Hezbollah supporters packed central Beirut on December 20 as leader Naim Qassem warned that protests against the government's push to disarm the group have 'no limits.' Unidentified gunfire broke out as crowds dispersed near a Sunni-majority district, killing one man and wounding several others in the first fatal incident since demonstrations began on December 1."
+visual = "In the lower-left diagonal panel, a Mediterranean arched stone courtyard framed by palms and louvered shutters holds metal crowd barricades behind which simplified ink-cut figures raise blank amber-gold banners and carmine-crimson placards."
+source_name = "The Guardian"
+source_url = "https://www.theguardian.com/world/2026/dec/21/beirut-anti-government-protest-hezbollah-lebanon"
+
+[[story]]
+headline = "U.S. Senate unanimously passes sweeping AI chip export-control package"
+summary = "The U.S. Senate voted unanimously on December 20 to approve bipartisan export-control legislation combining the AI Overwatch Act, Chip Security Act, and Match Act amid fallout from Nvidia's chip-smuggling scandal. The bill moves to the House and seeks to block advanced AI chip and equipment sales to China and Iran while requiring companies to track processor locations."
+visual = "In the central slanted diamond panel, a cobalt-blue silicon microchip wafer with carved-ivory circuits rests inside an open slatted shipping crate locked with an amber-gold brass padlock beneath a parabolic radar dish projecting cobalt and crimson tracking arcs."
+source_name = "TechCrunch"
+source_url = "https://techcrunch.com/2026/12/20/us-senate-passes-new-chip-export-controls/"
+
+[[story]]
+headline = "Four Seasons frontman Frankie Valli dies at 92"
+summary = "Frankie Valli, whose soaring falsetto powered the Four Seasons to 29 U.S. Top 40 hits including 'Sherry,' 'Walk Like a Man,' and 'December 1963 (Oh, What a Night)' and inspired the hit musical Jersey Boys, died at home in Los Angeles on December 20 at age 92. Also famed for solo standards like 'Can't Take My Eyes Off You' and the theme to Grease, he was the group's last surviving original member."
+visual = "In the upper-right diagonal panel, a vintage chrome standing microphone sits in a warm amber-gold spotlight between velvet-black curtains beside a glossy black vinyl record emerging from a blank crimson sleeve, framed by four small seasonal icons."
+source_name = "The Guardian"
+source_url = "https://www.theguardian.com/music/2026/dec/21/frankie-valli-frontman-with-vocal-group-the-four-seasons-dies-aged-92"
+
+[[story]]
+headline = "Spain's outgoing government moves to pardon former Attorney General García Ortiz"
+summary = "Spain's caretaker government announced on December 20 that Monday's Council of Ministers would approve a partial pardon for former Attorney General Álvaro García Ortiz, lifting the two-year disqualification imposed by the Supreme Court in November 2025 for revealing secrets in a leaked-email case. Outgoing ministers defended the measure's legality, while incoming coalition rivals PP and Vox condemned the move."
+visual = "In the lower-right diagonal panel, on a cobalt-blue window-lit legal table, a blank ivory parchment scroll tied with gold cord and stamped with a crimson wax seal rests beside an antique brass skeleton key, brass scales of justice, a wooden gavel, and stacked legal folios."
+source_name = "RTVE"
+source_url = "https://www.rtve.es/noticias/20261220/consejo-ministros-lunes-indulto-ex-fiscal-general-pena-inhabilitacion/17368322.shtml"
