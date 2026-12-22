@@ -1,0 +1,57 @@
+title = "Starship Catch, GPT-Ada, MERS Alert, EU Dairy & Spain's Parliament"
+generated_at = "2026-12-22T07:01:57Z"
+image_model = "Nano Banana 3"
+image_style = "Risograph Screenprint"
+agent_model = "Antigravity"
+image_aspect_ratio = "16:9"
+duration_seconds = 78
+cost_usd_estimated = 0.07
+tokens_estimated = 9500
+image_prompt = """
+A 4-color Risograph screenprint editorial montage on warm cream archival paper with tactile halftone dot grain, crisp ink trap edges, and subtle overprint registration offset, laid out in an asymmetrical Swiss rectangular grid of five distinct rectangular panels separated by clean, crisp off-white gutters. Strictly use ONLY four flat spot inks on warm cream paper: deep charcoal-black (key ink), vibrant cerulean teal-blue, bold vermilion red, and warm ochre-mustard yellow, layering them with halftone stippling and clean flat overprint overlaps. Flat graphic shapes, bold modernist contrast, zero airbrushed gradients, zero watercolor washes. Strictly NO text, NO words, NO letters, NO numbers, NO digits, NO captions, NO speech bubbles, NO logos, NO flags, NO newspaper headlines, NO signatures, and NO watermarks anywhere inside any panel or border—every gauge, clipboard, crate, screen, desk, plaque, and paper surface must remain completely blank of markings.
+
+Panel 1 (left column, tall vertical full-height panel spanning top to bottom): A towering cylindrical stainless-steel rocket booster rendered in crisp charcoal, cream, and cerulean shading gently descending straight down between two massive mechanical steel lattice catch-arms extending from a tall geometric launch tower, cushioned below by bold stylized vermilion-red and warm cream exhaust plume rings; in the upper sky portion above the curved cerulean-teal edge of Earth, three sleek tiny flat rectangular satellite panels fan neatly outward into orbit.
+
+Panel 2 (top-center, wide rectangular panel): An evocative modernist theoretical physics still life in clean isometric perspective—a sweeping ochre-mustard and cerulean-teal topographic potential-energy surface curving into a smooth bowl with a bright cream sphere glowing at its center, flanked beside a crisp 3D spatial lattice cube of tiny connected vermilion and charcoal nodes and thin straight struts hovering above a minimalist drafting desk with a brass compass and completely blank grid paper.
+
+Panel 3 (top-right, medium rectangular panel): A quiet, respectful public-health epidemiology laboratory interior viewed through crisp flat shapes—a sleek charcoal-and-cream optical microscope, glass test tubes resting in an ochre wooden rack, and an unmarked blank medical clipboard; inset cleanly in the upper corner is a circular magnifying loupe graphic framing two stylized abstract spherical virus icons in cerulean and vermilion stipple; through a horizontal window behind the bench rise calm snow-dusted geometric mountain peaks under a clear cream sky.
+
+Panel 4 (bottom-center, medium rectangular panel): A witty editorial still life depicting a global dairy trade dispute—on the left side of a heavy brass balancing scale sits a large round ochre-yellow European cheese wheel with a triangular wedge sliced neatly beside a small cream ceramic pitcher; on the right pan sit neatly stacked blank slatted wooden export crates against a background silhouette of a tall cerulean-teal cargo port gantry crane and crisp stacked rectangular shipping containers with zero lettering or logos.
+
+Panel 5 (bottom-right, wide rectangular panel): A crisp architectural interior view of Spain's iconic semicircular Parliament chamber in Madrid—curved terraced rows of empty vermilion-red upholstered seating benches sweeping beneath warm ochre-yellow wooden paneling and deep charcoal arches, centered on an elevated presiding table holding a small brass parliamentary bell and two empty high-backed wooden speaker chairs facing slightly inward; tucked gracefully in the lower foreground corner sits the stylized bronze-ochre silhouette of a regal guardian lion sculpture in side profile.
+"""
+
+[[story]]
+headline = "SpaceX catches first V3 Super Heavy booster on Starship Flight 16"
+summary = "SpaceX launched its 408-foot Starship Flight 16 megarocket from Starbase, Texas, on December 21 and caught its Version 3 Super Heavy booster with the launch tower's mechanical arms roughly 6.5 minutes after liftoff—its first booster recovery since March 2025. Upper stage Ship 43 then entered low Earth orbit at 171 miles (275 km) and deployed all 24 Starlink V3 satellites ahead of a planned December 22 return catch attempt."
+visual = "In the tall left panel, a steel rocket descends between twin mechanical lattice tower arms above stylized vermilion-and-cream plume rings, with a curved cerulean Earth horizon and an orbiting satellite fanning out three solar panels above."
+source_name = "Space.com"
+source_url = "https://www.space.com/space-exploration/launches-spacecraft/spacex-starship-flight-16-super-heavy-catch-starlink-satellites"
+
+[[story]]
+headline = "OpenAI's GPT-Ada helps physicists advance accelerating-universe and lattice models"
+summary = "OpenAI announced on December 21 that physicists used GPT-Ada—the first model in its Voyager program—in two new preprints tackling decades-old problems in theoretical physics. One team synthesized the simplest model yet of stable accelerating cosmic expansion in M-theory using the Casimir force, while Nathaniel Craig outlined a proof-of-principle way to simulate the full Standard Model on a spatial lattice with continuous time without unwanted mirror-handed particles."
+visual = "In the top-center panel, an ochre-and-teal saddle-shaped potential-energy bowl holds a glowing white sphere beside a floating 3D lattice cube of red nodes and charcoal struts above a drafting desk with a brass compass and blank grid paper."
+source_name = "OpenAI"
+source_url = "https://openai.com/index/gpt-ada-physics/"
+
+[[story]]
+headline = "WHO monitors China's first MERS cases since 2015 after three infections in Urumqi"
+summary = "UN News reported on December 21 that one person has died and two others were infected with Middle East respiratory syndrome (MERS) in Urumqi, Xinjiang—China's first confirmed cases since 2015. All three patients are over 50 with underlying health conditions, reported no recent travel outside Urumqi or exposure to camels, and no secondary infections have been found among 367 identified contacts completing follow-up while investigations continue."
+visual = "In the top-right panel, a quiet epidemiology lab displays a microscope, test tubes, glass flasks, and a blank clipboard beneath a magnifying loupe showing two stylized viral spheres, with snow-dusted mountain peaks framed through the window."
+source_name = "UN News"
+source_url = "https://news.un.org/en/story/2026/12/1169043"
+
+[[story]]
+headline = "EU launches WTO dispute challenging China's dairy tariffs"
+summary = "The European Commission filed a formal consultation request at the World Trade Organization on December 21 challenging China's five-year definitive countervailing duties of 7.4% to 11.7% on EU cheese and cream imports with fat content above 10%. The duties took effect in February 2026 and target Common Agricultural Policy support; Brussels and Beijing now have up to two months to seek a negotiated settlement before the EU can request a WTO panel."
+visual = "In the bottom-center panel, a brass balancing scale weighs a cut ochre cheese wheel beside a cream ceramic pitcher against blank slatted export crates, framed against a cerulean port gantry crane and stacked shipping containers."
+source_name = "European Commission"
+source_url = "https://policy.trade.ec.europa.eu/news/commission-launches-wto-dispute-against-chinas-imposition-definitive-countervailing-duties-dairy-2026-12-21_en"
+
+[[story]]
+headline = "Spain's PP and Vox strike deal to run new Congress and Senate"
+summary = "Spain's conservative Popular Party (PP) and far-right Vox announced an agreement on December 21 to lead the new parliament convening Wednesday, their first major pact since the November 29 election ended Pedro Sánchez's eight-year rule. The PP will hold the speakership of both chambers while Vox takes seats on their governing bureaus, as talks continue over whether the two parties—holding 184 seats in the 350-member Congress—will form a coalition."
+visual = "In the bottom-right panel, Spain's semicircular Parliament chamber displays curved tiers of empty vermilion benches, ochre wood paneling, presiding desks with a brass bell and speaker chairs, and a bronze guardian lion sculpture in the foreground."
+source_name = "Courthouse News Service"
+source_url = "https://www.courthousenews.com/spanish-right-far-right-strike-deal-to-run-new-parliament/"
