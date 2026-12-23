@@ -1,0 +1,59 @@
+title = "Starship Double Catch, Mar-a-Lago Talks, AI Chips, Vegas NBA & El Gordo"
+generated_at = "2026-12-23T07:02:39Z"
+image_model = "Nano Banana 3"
+image_style = "Ligne Claire Comic"
+agent_model = "Antigravity"
+image_aspect_ratio = "16:9"
+duration_seconds = 122
+cost_usd_estimated = 0.095
+tokens_estimated = 13500
+image_prompt = """
+A Franco-Belgian ligne claire editorial comic montage in 16:9 aspect ratio, set entirely in bright, crisp daylight across every panel. Strictly use uniform, clean black ink outlines of even weight, flat saturated cel colors, sharp architectural and object-driven storytelling, crisp geometric shadows, zero twilight gloom, zero soft airbrushed gradients, zero cross-hatching clutter, and zero hazy shading. Arrange five interlocking rectangular comic panels separated by thin, crisp pure white borders, giving each story its own distinct daylight color palette. Strictly NO text, NO words, NO letters, NO numbers, NO digits, NO captions, NO speech bubbles, NO sound effects, NO logos, NO flags, NO signatures, and NO watermarks anywhere inside any panel or border—every wooden ball, crate, microchip, wafer, folder, screen, sign, scoreboard, facade, and ticket must remain completely blank of all writing, numerals, or markings.
+
+Layout: On the left side (about 58% width), one wide top panel over two equal bottom panels. On the right side (about 42% width), one shorter top panel over one tall bottom focal panel.
+
+Top-left wide panel (bright Gulf-coast azure sky, stainless-steel silver, matte charcoal & sage-green dune palette): A dynamic sunlit three-quarter daylight view of a South Texas coastal launch pad beside turquoise Gulf water and flat sandy dunes with sage scrub. A gleaming stainless-steel winged upper-stage spacecraft—distinctive for its curved matte charcoal ceramic heat-shield belly and twin forward and aft flaps—descends upright with a crisp compact burst of flat cream-and-amber engine plume straight between the two heavy horizontal parallel mechanical steel catch-arms ("chopsticks") extending from ONE single, tall, perfectly vertical steel lattice launch tower standing solidly upright on the concrete pad just to the left of the rocket. Clean geometric cirrus clouds drift across the bright sky.
+
+Top-right panel (sunlit Palm Beach cream limestone, coral-terracotta roof tiles, royal-palm emerald & turquoise Atlantic palette): A crisp architectural daylight view of an upscale coastal Florida villa courtyard terrace framed by graceful stone arches, terracotta barrel-tile eaves, sculpted hedges, and tall royal palm fronds overlooking a calm bright turquoise sea. In the center sit two empty woven cream rattan armchairs angled politely toward each other across a low travertine table holding two white porcelain espresso cups, a clear glass water carafe, and two completely blank folded cream paper briefing folios.
+
+Bottom-left panel (crisp laboratory alabaster, cobalt blue, silicon iridescent teal-violet, brushed brass & vermilion palette): A sharp isometric editorial still life representing global AI semiconductor export restrictions. On a sunlit white-tiled inspection desk beside a window showing distant geometric blue shipping containers and a sunny crane arm, a gleaming circular iridescent teal-violet silicon wafer rests neatly beside open trays of blank slate-gray square microchips with fine gold pins; crossing in front of a sealed slatted steel export crate hangs a prominent, heavy brushed-brass padlock tagged with a blank vermilion wax seal. Zero writing or circuit-board serial codes anywhere.
+
+Bottom-center panel (bright Mojave sandstone, terracotta canyon red, crisp desert turquoise & tangerine-orange palette): A sun-drenched daytime desert architectural view showing a sleek modern curved limestone-and-glass basketball arena pavilion rising smoothly against stylized flat red-rock mesas, clear turquoise sky, and neat rows of sunlit fan palms. Sweeping cleanly into the lower-right foreground of this panel is a crisp white-netted steel basketball hoop rim mounted to a white-framed glass backboard with a bright tangerine-orange pebbled leather basketball hovering just above the rim in mid-arc, rendered in crisp Hergé-style clarity with zero neon, zero night sky, and zero signage.
+
+Bottom-right tall focal panel (warm gilded ochre, rich royal crimson, cream marble & burnished brass palette): A joyful sunlit architectural view inside Madrid's grand historic opera house stage during Spain's annual Christmas lottery draw. Framing the stage are curved crimson velvet opera balconies, cream neoclassical columns, and bright warm golden daylight shafts. Center stage sit two iconic gleaming burnished-brass spherical rotating cage drums mounted on dark mahogany frames—one large drum and one smaller drum—brimming inside with dozens of smooth, completely blank unpainted ivory wooden balls, with a few blank ivory balls gently tumbling down a curved brass funnel tray toward a velvet-draped stand. Flat graphic ribbons of gold and crimson celebratory confetti drift brightly across the sunlit stage. Every single wooden ball and surface is 100% blank with zero numbers or letters.
+"""
+
+[[story]]
+headline = "SpaceX completes first full Starship double catch on Flight 16"
+summary = "SpaceX caught its Ship 43 upper stage with the launch tower's mechanical arms at Starbase, Texas, on December 22—about 22.5 hours and 14 orbits after liftoff—following its deployment of 24 Starlink Version 3 satellites. Combined with the tower's catch of Super Heavy Booster 23 roughly 6.5 minutes after Monday's launch, Flight 16 marks the first time in history both stages of an orbital rocket were recovered on a single mission."
+visual = "In the wide top-left panel, a single vertical steel lattice launch tower extends two parallel horizontal catch-arms around the winged, matte-charcoal-flanked Starship upper stage descending upright on a compact amber-cream plume beside coastal dunes and turquoise Gulf water."
+source_name = "Spaceflight Now"
+source_url = "https://spaceflightnow.com/2026/12/22/double-catch-historic-milestone-for-spacexs-revolutionary-starship-launcher/"
+
+[[story]]
+headline = "Trump and Israel's new PM Gadi Eisenkot say 'no immediate plan' for Iran action"
+summary = "U.S. President Donald Trump held his first face-to-face meeting with Israel's new Prime Minister Gadi Eisenkot—who took office December 10 after ousting Benjamin Netanyahu—at Mar-a-Lago in Palm Beach, Florida, on December 22. Trump said Washington and Jerusalem have 'no immediate plan at all' for new military action against Iran while adding 'Iran better behave,' and said the leaders also discussed Gaza and Syria."
+visual = "In the top-right panel, a sunlit Florida villa courtyard terrace framed by limestone arches, terracotta roof eaves, royal palms, and a calm turquoise sea holds two empty woven rattan armchairs, espresso cups, a glass carafe, and blank cream briefing folios."
+source_name = "The Guardian"
+source_url = "https://www.theguardian.com/world/2026/dec/22/donald-trump-israel-gadi-eisenkot-mar-a-lago"
+
+[[story]]
+headline = "China vows countermeasures over U.S. AI chip export control bill"
+summary = "China's Commerce Ministry warned on December 22 that Beijing will resolutely take countermeasures if Washington presses ahead with the Export Controls Modernization Act of 2026, passed 331–0 by the U.S. House a day earlier after Senate approval. The bill mandates location verification for exported AI chips, expands licensing to remote cloud access, and raises civil penalties for violations; Beijing did not detail specific measures, though President Trump has declined to commit to signing the package."
+visual = "In the bottom-left panel, an iridescent circular silicon wafer and open trays of blank square microchips rest on a bright white inspection desk beside a sealed slatted steel export crate locked with a heavy brass padlock and blank vermilion wax seal beneath a sunny port window."
+source_name = "The Edge Singapore"
+source_url = "https://www.theedgesingapore.com/news/tech/china-slams-us-frenzy-chip-curbs-vows-countermeasures"
+
+[[story]]
+headline = "NBA unanimously awards Las Vegas its 31st franchise for 2029–30"
+summary = "The NBA Board of Governors voted unanimously on December 22 to grant an expansion franchise to Las Vegas—the league's 31st team and first expansion since Charlotte joined in 2004–05—to begin play in the 2029–30 season. The winning $13 billion bid from an ownership group led by Nancy Walton Laurie and Bill Laurie includes a $10.5 billion expansion fee and roughly $2.5 billion for a new basketball-specific arena."
+visual = "In the bottom-center panel, a sleek curved limestone-and-glass arena pavilion rises against flat red-rock mesas and fan palms under a turquoise desert sky, framed by a sunlit orange basketball hovering above a crisp white-netted rim mounted on a glass backboard."
+source_name = "AP News"
+source_url = "https://apnews.com/article/nba-expansion-las-vegas-0ffabdb2e6115b428c1a1237c3e70e6e"
+
+[[story]]
+headline = "Spain's 'El Gordo' (11076) showers €808 million on Aranda de Duero"
+summary = "Spain's annual Christmas Lottery (Sorteo Extraordinario de Lotería de Navidad) distributed €2.87 billion in prizes from Madrid's Teatro Real on December 22 across 205 series. Top prize El Gordo went to number 11076, paying €400,000 per €20 décimo, with 202 series—worth roughly €808 million—sold in Aranda de Duero (Burgos) alongside additional winning shares in Cádiz and Málaga."
+visual = "In the tall bottom-right focal panel, Madrid's sunlit gilded opera house stage displays a large and a smaller burnished-brass rotating cage drum brimming with completely blank ivory wooden balls tumbling down a curved brass chute onto a crimson velvet stand amid fluttering gold and crimson confetti."
+source_name = "RTVE"
+source_url = "https://www.rtve.es/rtve/20261222/loteria-navidad-2026-directo-sorteo-resumen/17361541.shtml"
