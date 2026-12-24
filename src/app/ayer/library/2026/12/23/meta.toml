@@ -1,0 +1,59 @@
+title = "Clint Eastwood Tribute, Voyager 1, AI Agency, Truce & Spain's Congress"
+generated_at = "2026-12-24T07:02:03Z"
+image_model = "Nano Banana 3"
+image_style = "Linocut Print"
+agent_model = "Antigravity"
+image_aspect_ratio = "16:9"
+duration_seconds = 92
+cost_usd_estimated = 0.08
+tokens_estimated = 12500
+image_prompt = """
+Hand-carved linocut relief print editorial montage on stark ivory printmaking paper, depicting five major global and Spanish news stories from December 23, 2026 in a cohesive 16:9 widescreen poster composition. Use bold carved black ink blockwork, expressive visible gouge chisel texture, dramatic black-and-white negative space, and crisp dynamic diagonal ivory paper cuts separating five interlocking slanted panels. Accent exclusively with three vivid flat spot colors tailored to the day's stories—deep peacock teal, vivid vermilion-orange, and antique mustard-ochre—with crisp solid block-printed ink coverage, zero airbrushed gradients, zero watercolor washes, and zero muddy shading. Strictly NO text, NO words, NO letters, NO numbers, NO digits, NO Roman numerals, NO clock numerals, NO captions, NO speech bubbles, NO newspaper headlines, NO logos, NO flags, NO signatures, NO emblems, and NO watermarks anywhere inside any panel or border—every paper ballot, golden disk, watch dial, clapperboard, crate, wall, and frame must remain completely blank of markings or typography.
+
+Panel 1 (upper-left diagonal panel): A dignified, luminous cinema tribute honoring a legendary western actor and director. Inside a dramatic carved diagonal shaft of antique mustard-ochre light cutting across deep black stage shadows and bold gouged coastal cypress silhouettes stands an empty classic wooden-and-canvas director's chair with a weathered flat-brimmed western cowboy hat and a patterned vermilion-orange folded wool poncho draped gracefully over its arm; right beside it rests a vintage twin-reel 35mm movie camera on a tripod with coiled film ribbon rendered in stark carved ivory and peacock teal. Zero clapperboard text or lettering.
+
+Panel 2 (lower-left diagonal panel): A symbolic, quiet winter scene marking a fragile holiday ceasefire. Framed inside a dark carved-black wooden window sash overlooking silent snow-blanketed gabled city rooftops and peaceful carved star bursts against deep peacock-teal winter night sky, a frosted sill holds a single glowing tall beeswax candle with a vivid vermilion-orange and mustard-ochre flame, a delicate curved olive branch, and an open antique pocket watch whose ivory dial is 100% blank with simple hands and zero numbers. High across the calm teal sky glides a single stark ivory dove with outstretched wings. Completely peaceful and respectful, zero weapons, zero fireballs, zero violence.
+
+Panel 3 (tall central slanted diamond-cut focal panel): Deep interstellar space rendered in dramatic heavily gouged carved black ink. Positioned boldly diagonally is the iconic Voyager 1 spacecraft—its huge circular stark-ivory parabolic high-gain dish antenna angled toward Earth, thin geometric tripod feed struts, long slender lattice magnetometer boom arm, triple-cylinder power boom, and a prominent small circular antique mustard-ochre metallic disc mounted on its octagonal body (100% smooth and blank, zero engravings or glyphs). Radiating gracefully outward from the dish are crisp concentric deep peacock-teal and vivid vermilion-orange carved radio-signal arc ripples streaking across the black gouged void toward a tiny stark-ivory dot in the upper corner.
+
+Panel 4 (upper-right diagonal panel): A crisp modernist editorial still life symbolizing proposed government oversight and human-scale limits on frontier AI. On a stark black-and-ivory workbench stands a luminous faceted geometric crystal polyhedron woven with intricate glowing peacock-teal and mustard-ochre geometric filaments, neatly enclosed beneath a tall arched glass cloche bell jar rimmed in black ink. Framing the bell jar on either side are oversized vintage brass-colored mustard-ochre drafting calipers gently measuring its width beside a carved solid vermilion-orange classic chess king piece standing firmly in the foreground as a metaphor for human control. Zero circuit text, zero neoclassical capitol domes, zero flags.
+
+Panel 5 (lower-right diagonal panel): A bold architectural close-up marking the opening session of Spain's new parliament. Centered atop crisp angled stark-ivory marble steps draped with heavy sweeping vivid vermilion-orange velvet portico curtains sits a gleaming clear faceted glass ceremonial ballot urn framed in carved black ink, clearly showing a crisp cluster of folded completely blank stark-ivory paper ballots settling inside as two more blank folded ballots gently drop from above. Resting right beside the urn on a dark polished shelf are twin classic antique mustard-ochre parliamentary brass hand-bells against bold geometric deep peacock-teal carved arches—completely distinct architectural object composition with zero lions, zero benches, and zero writing anywhere.
+
+Authentic traditional block-print registration, bold graphic poster energy, balanced editorial composition.
+"""
+
+[[story]]
+headline = "Clint Eastwood, cinema icon and four-time Oscar winner, dies at 96"
+summary = "Actor and director Clint Eastwood died at his ranch in Carmel, California, at age 96, his family announced late Tuesday, prompting global tributes throughout December 23. Over a career spanning more than eight decades, Eastwood starred in Sergio Leone's 'Dollars' western trilogy and 'Dirty Harry' and won Best Director and Best Picture Oscars for 'Unforgiven' (1992) and 'Million Dollar Baby' (2004)."
+visual = "In the upper-left diagonal panel, an empty wooden-and-canvas director's chair holding a weathered cowboy hat and folded vermilion-orange poncho stands beneath a diagonal mustard-ochre spotlight beside coastal cypress silhouettes and a vintage twin-reel 35mm movie camera."
+source_name = "The Guardian"
+source_url = "https://www.theguardian.com/film/2026/dec/23/clint-eastwood-dies-actor-director-dead-aged-96"
+
+[[story]]
+headline = "Fragile 48-hour Russia–Ukraine Christmas truce begins after deadly barrage"
+summary = "A rare 48-hour Christmas ceasefire between Russia and Ukraine took effect at 11:01 p.m. Kyiv time (21:01 GMT) on December 23, the first of three planned holiday pauses over the next two weeks. It followed nearly 24 hours of Russian strikes using more than 80 missiles and 200 drones that killed at least 19 people across Ukraine and damaged the International Committee of the Red Cross office in Kyiv."
+visual = "In the lower-left diagonal panel, a frosted dark wooden window sill overlooking quiet snow-covered rooftops and starry teal winter skies holds a single lit beeswax candle, a curved olive branch, and an unnumbered pocket watch beneath a gliding white dove."
+source_name = "The Guardian"
+source_url = "https://www.theguardian.com/world/2026/dec/24/ukraine-war-briefing-russian-strikes-condemned-as-christmas-truce-takes-effect"
+
+[[story]]
+headline = "NASA's Voyager 1 resumes science data from interstellar space"
+summary = "NASA's Voyager 1—now more than one light-day (about 16.1 billion miles, or 25.9 billion km) from Earth—is returning science data again after an interruption that began November 14, with major coverage breaking December 23. Engineers drew on 45-year-old records from a similar 1981 state-vector fault in its flight data subsystem to reset the spacecraft, restoring telemetry on December 8 and science data arriving December 19."
+visual = "In the tall central slanted panel, Voyager 1 drifts diagonally across carved-black interstellar space with its circular ivory parabolic dish, tripod feed struts, lattice boom arms, and small mustard-ochre disc radiating concentric teal and vermilion-orange radio arcs toward a distant Earth dot."
+source_name = "CNN"
+source_url = "https://www.cnn.com/2026/12/23/science/voyager-1-resumes-science-data"
+
+[[story]]
+headline = "Sam Altman urges U.S. to create federal agency to regulate frontier AI"
+summary = "OpenAI CEO Sam Altman called on December 23 for the U.S. government to establish a new federal agency overseeing the most capable AI labs whose systems could cause catastrophic harm. Warning that 'models are now smarter than people in some important ways,' Altman said the regulator should enforce capability thresholds, safety cases, and eventually limits on how smart AI can be relative to humans."
+visual = "In the upper-right diagonal panel, a faceted geometric polyhedron of teal and mustard-ochre filaments sits enclosed inside an arched glass cloche bell jar framed by brass-toned drafting calipers and a solid vermilion-orange chess king piece."
+source_name = "TechCrunch"
+source_url = "https://techcrunch.com/2026/12/23/sam-altman-proposes-a-new-federal-agency-says-ai-safety-requires-the-attention-of-the-federal-government/"
+
+[[story]]
+headline = "Spain's new Congress elects Cayetana Álvarez de Toledo as Speaker"
+summary = "Spain's Cortes Generales convened on December 23 to open the XVI Legislature following the November 29 general election. Popular Party lawmaker Cayetana Álvarez de Toledo was elected Speaker of Congress on the first ballot with 186 votes from the PP, Vox, and UPN—ahead of outgoing Socialist Speaker Francina Armengol's 157 and seven blank ballots—while PP's Pedro Rollán was re-elected Senate President with 156 votes."
+visual = "In the lower-right diagonal panel, a clear faceted glass ceremonial ballot urn sits on angled ivory marble steps framed by vivid vermilion-orange velvet curtains, catching falling blank folded ballots beside twin mustard-ochre brass parliamentary hand-bells beneath teal carved arches."
+source_name = "RTVE"
+source_url = "https://www.rtve.es/noticias/20261223/constitucion-cortes-generales-congreso-senado-2026-fotos/17372231.shtml"
