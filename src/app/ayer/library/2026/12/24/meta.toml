@@ -1,0 +1,57 @@
+title = "Smart Glasses Ban, AI Chip Curbs, Bolivia Rescue, Pope Leo & Felipe VI"
+generated_at = "2026-12-25T07:01:57Z"
+image_model = "Nano Banana 3"
+image_style = "Risograph Screenprint"
+agent_model = "Antigravity"
+image_aspect_ratio = "16:9"
+duration_seconds = 78
+cost_usd_estimated = 0.07
+tokens_estimated = 11000
+image_prompt = """
+A 4-color Risograph screenprint editorial montage on warm cream archival paper with tactile halftone dot grain, crisp ink-trap edges, and subtle overprint registration charm, presenting five major news stories in an asymmetrical Swiss rectangular grid of five distinct rectangular panels separated by clean, crisp off-white cream gutters. Strictly use ONLY four flat spot inks on warm cream archival paper: deep midnight indigo-navy (key ink), vibrant botanical emerald green, rich crimson-coral red, and burnished amber-gold ochre, combining them with flat shapes, halftone stipple screening, and clean translucent overprint overlaps. Bold modernist contrast, zero airbrushed gradients, zero watercolor washes, zero soft muddy shading. Strictly NO text, NO words, NO letters, NO numbers, NO digits, NO Roman numerals, NO captions, NO speech bubbles, NO logos, NO brand marks, NO flags, NO newspaper headlines, NO signatures, NO emblems, and NO watermarks anywhere inside any panel or gutter—every crate, chip, gavel, window, wall, helmet, and decorative plaque must remain completely blank of markings or typography.
+
+Panel 1 (top-left, wide horizontal rectangular panel): A crisp courtroom privacy still life. Centered prominently in angled front profile rests a sleek pair of thick midnight-indigo eyeglasses frames with a tiny circular camera lens glint embedded in the upper temple corner; leaning diagonally beside the eyeglasses is a classic smooth wooden judge's gavel rendered in amber-gold ochre and deep indigo ink, resting above a round crimson-coral shutter-aperture emblem crossed cleanly by one bold diagonal cream-and-crimson slash bar. Framed behind them is a clean arched modernist courthouse window overlooking flat stylized gabled canal-house silhouettes in emerald green and cream. Zero logos, zero writing.
+
+Panel 2 (top-center, medium rectangular panel): An evocative global semiconductor trade still life in crisp isometric perspective. Centered on a flat indigo-and-cream table stands an open wooden slatted export crate cradling a gleaming circular emerald-green silicon wafer disk etched only with pure geometric blank grid lines (no symbols or numbers) and a sleek geometric indigo microprocessor square. Crisp crimson-coral export security straps cross tightly over the crate top, fastened shut by a chunky flat amber-gold brass padlock resting prominently in the foreground beside precision metal wafer calipers. Zero flags, zero letters, zero logos.
+
+Panel 3 (right column, tall vertical full-height rectangular panel spanning top to bottom): An uplifting, dramatic subterranean rescue composition looking upward through a timber-braced mine shaft opening into radiant sunlit sky. Deep indigo-and-emerald floodwater ripples smoothly around sturdy vertical timber shoring beams at the bottom of the shaft while thick curved amber-gold and crimson-coral rescue ropes ascend vertically beside a corrugated cream ventilation hose straight toward a bright golden-cream daylight opening at the top rim, edged with stylized emerald Andean hillside contours. Resting safely in the upper bright sunlit foreground beam sit three smooth rounded miners' safety helmets (zero markings or stickers), each projecting a warm crisp beam of amber-gold circular headlamp light. Peaceful, hopeful, and dignified.
+
+Panel 4 (bottom-left, medium rectangular panel): A serene, poetic basilica interior still life. Framing the upper half is a soaring semicircular vaulted basilica dome arch glowing softly with amber-gold halftone sunbeams above minimalist colonnade curves. Centered neatly beneath the arch stands a handcrafted dark indigo wooden frame loom where a dense, sculptural knot of tangled indigo-navy threads near the top gracefully untangles downward into clean, harmonious parallel woven ribbons of amber-gold, crimson-coral, and emerald green stretched taut across the bottom crossbar. Flanking the loom on symmetrical bases burn two tall slender cream altar candles tipped with crisp crimson-coral and amber-gold teardrop flames. Zero words, zero faces, zero clutter.
+
+Panel 5 (bottom-center, wide horizontal rectangular panel): A stately sunlit architectural view uniting two grand rooms of Madrid's Royal Palace. Tall fluted classical columns in deep indigo halftone and warm cream recede across a crisp diamond-patterned checkered floor toward a bright alcove framing a charming miniature tiered terracotta Nativity archway vignette (simple tiny stylized arches and rounded geometric figures in amber-gold, crimson-coral, and cream with zero details or lettering). To one side rises a classic triangular evergreen fir tree rendered in rich botanical emerald green studded neatly with flat round amber-gold ornaments, while the foreground features a minimalist curved bronze-gold abstract sculpture of two rounded arms curving together in a peaceful embrace beside a clean crimson-coral upholstered wooden gallery chair. Zero flags, zero coats of arms, zero text.
+"""
+
+[[story]]
+headline = "Dutch court bans sale of Meta smart glasses over privacy concerns"
+summary = "An Amsterdam court issued an immediate provisional ban on December 24 halting sales of Meta's camera-equipped smart glasses—including models made with Ray-Ban and Oakley—across the Netherlands, ruling they risk 'large-scale and structural' unlawful privacy infringements by recording bystanders unnoticed. The order also bars Meta from using recordings of Dutch residents to train AI models, carrying fines of €100,000 per day up to €10 million starting January 18; Meta vowed to appeal."
+visual = "In the top-left wide panel, thick dark-framed smart glasses with a tiny corner camera lens glint sit beside a wooden judge's gavel on a red crossed-out shutter circle, framed before an arched window overlooking emerald-green gabled canal houses."
+source_name = "The Guardian"
+source_url = "https://www.theguardian.com/technology/2026/dec/24/netherlands-dutch-court-bans-meta-smart-glasses-sales-privacy-concerns"
+
+[[story]]
+headline = "Trump vows to sign congressional crackdown on AI chip exports to China"
+summary = "President Donald Trump announced on December 24 that he will sign—rather than veto—bipartisan legislation unanimously passed by Congress restricting Chinese access to advanced U.S. AI chips and chipmaking gear, following scrutiny around Nvidia CEO Jensen Huang. The bill expands congressional oversight, mandates chip-tracking rules to counter smuggling, and presses allies such as the Netherlands and Japan to tighten equipment exports, prompting warnings from Beijing just a day after Washington and China extended a six-month trade truce."
+visual = "In the top-center panel, an open slatted wooden export crate holds a geometric emerald silicon wafer and dark microprocessor secured by crimson straps and a brass padlock beside metal precision calipers."
+source_name = "The Guardian"
+source_url = "https://www.theguardian.com/us-news/2026/dec/24/trump-china-chip-crackdown-cuba-military"
+
+[[story]]
+headline = "26 miners rescued alive from flooded gold mine in northern Bolivia"
+summary = "Emergency crews rescued 26 miners alive from the flooded San Lorenzo de Luriacani gold mine in Sorata, northern La Paz department, after more than 40 hours underground following El Niño-driven flash floods, with recovery updates dominating December 24. The workers sheltered in upper galleries breathing through an intact ventilation hose while crews pumped out rising water; one miner died attempting to escape, bringing regional flood deaths to seven across 69 municipalities under emergency status."
+visual = "In the tall vertical right panel, a timber-braced mine shaft rises from rippling emerald-indigo floodwater toward sunlit Andean peaks, with gold and red rescue ropes and a cream ventilation hose descending beneath two headlamp-lit amber helmets crossing warm beams."
+source_name = "El País"
+source_url = "https://elpais.com/america/2026-12-24/rescatados-con-vida-26-mineros-que-quedaron-atrapados-bajo-tierra-por-una-riada-en-bolivia.html"
+
+[[story]]
+headline = "Pope Leo XIV urges unity amid 'tangled threads' of global crises"
+summary = "Leading Christmas Eve Mass inside St. Peter's Basilica on December 24, Pope Leo XIV lamented the 'tangled threads' of world affairs and likened today's geopolitical tensions to the height of the 1960s Cold War, citing Pope Paul VI's 1964 holiday message. Addressing thousands in Rome and the world's 1.4 billion Catholics, he urged turning divisions into strands of hope through charity, humility, and self-giving."
+visual = "In the bottom-left panel, two slender altar candles flank a wooden frame loom under a sunlit golden basilica dome arch, where a knot of tangled indigo threads smoothly untangles downward into parallel gold, crimson, and emerald ribbons."
+source_name = "The Irish Times"
+source_url = "https://www.irishtimes.com/world/2026/12/24/pope-leo-appeals-for-unity-in-complicated-world-in-christmas-eve-sermon/"
+
+[[story]]
+headline = "Spain's King Felipe VI appeals for coexistence in Royal Palace address"
+summary = "In his 13th Christmas Eve address on December 24—filmed standing and walking between the Salón de Alabarderos, past the Neapolitan Nativity scene, and the Salón de Columnas of Madrid's Royal Palace—King Felipe VI called for dialogue, respect, and civic unity ahead of a new political stage following the November 29 election. Remembering victims of the Adamuz and Urda rail disasters and highlighting housing pressure, AI's challenges, and Spain's 2026 World Cup triumph, he invoked Juan Genovés's painting El abrazo to urge overcoming polarization."
+visual = "In the bottom-center wide panel, fluted classical columns and a checkered marble floor link Madrid's Royal Palace halls toward a miniature terracotta Nativity archway, framed beside an emerald evergreen tree, a crimson royal armchair, and a gold embracing sculpture."
+source_name = "RTVE"
+source_url = "https://www.rtve.es/noticias/20261224/rey-felipe-vi-discurso-navidad-2026-detalles/17373485.shtml"
