@@ -1,0 +1,59 @@
+title = "Kyiv Strikes, Cuba Standoff, Beirut Truce Breach, Istanbul Chess & Lanzarote"
+generated_at = "2026-12-27T07:01:53Z"
+image_model = "Nano Banana 3"
+image_style = "Linocut Print"
+agent_model = "Antigravity"
+image_aspect_ratio = "16:9"
+duration_seconds = 82
+cost_usd_estimated = 0.09
+tokens_estimated = 15000
+image_prompt = """
+Hand-carved linocut relief print editorial montage on stark ivory printmaking paper, depicting five major global and Spanish news stories from December 26, 2026 in a cohesive 16:9 widescreen poster composition. Use bold carved black ink blockwork, expressive visible woodcut/linoleum gouge chisel texture, dramatic black-and-white negative space, and crisp dynamic diagonal ivory paper cuts separating five interlocking slanted panels. Accent exclusively with three vivid flat spot colors—deep Prussian cobalt blue, rich carmine-crimson red, and warm saffron-amber gold—with crisp solid block-printed ink coverage, authentic registration charm, zero airbrushed gradients, zero watercolor washes, and zero muddy shading. Strictly NO text, NO words, NO letters, NO numbers, NO digits, NO Roman numerals, NO clock numerals, NO captions, NO speech bubbles, NO newspaper headlines, NO logos, NO brand marks, NO flags, NO license plate text, NO hull names, NO registration markings, NO emblems, NO signatures, and NO watermarks anywhere inside any panel or border—every clock dial, hull, car plate, road barricade, life ring, suitcase, wall, and frame must remain completely blank of markings or typography.
+
+Panel 1 (upper-left diagonal panel): Symbolic winter infrastructure scene for Kyiv's power and water outage after a holiday truce ended. Rising across heavily gouged carved black winter night sky and snow-rimmed rooftops stand a tall geometric dark steel electrical transmission lattice tower with slack snapped cable arcs and stark dark apartment blocks where only three small square windows glow warmly in saffron-amber gold. Dominating the lower-left foreground in dramatic close-up is a sturdy vintage cast-iron water faucet spigot carved in Prussian cobalt blue and stark ivory ink, with a single crisp frozen ivory water droplet suspended just beneath its dry spout. Quiet, dignified, zero explosions, zero missiles, zero violence.
+
+Panel 2 (upper-right diagonal panel): Coastal tension across the Caribbean straits between the United States and Cuba. Framing the right edge is the sweeping curve of Havana's historic stone seawall parapet and crisp arched colonial veranda facade, with a vintage 1950s rounded-fender classic convertible parked quietly beside the wall (completely blank plate, zero chrome logos). Resting conspicuously on the stone seawall ledge sits an antique saffron-amber gold brass maritime spyglass angled out over heavily gouged Prussian cobalt blue and ivory choppy ocean waves toward a tiny distant stark-black silhouette of a flat-deck naval vessel resting along the crisp horizon beneath one dramatic flat carmine-crimson sunset cloud band. Zero flags, zero weapons firing, zero text.
+
+Panel 3 (tall central slanted diamond-wedge focal panel spanning top to bottom): Joyful, iconic cultural centerpiece celebrating the World Rapid and Blitz Chess Championships opening in Istanbul. Viewed from a dynamic tilted perspective, bold alternating stark-ivory and carved-black chessboard squares surge across the foreground holding oversized sculptural carved chess pieces—a fierce rearing Prussian cobalt-accented knight facing off against a tall crowned ivory-and-black king. Resting snugly beside the board sits a classic retro dual-dial analog mechanical chess clock inked in warm saffron-amber gold with two COMPLETELY BLANK circular ivory dials featuring only simple minimalist black clock hands (zero numbers, zero tick marks, zero text). Rising majestically behind the chessboard in clean flat layered relief silhouettes are Istanbul's grand curved mosque domes, graceful slender minarets, and a sweeping suspension bridge cable spanning over crisp gouged cobalt-and-gold Bosphorus water ribbons.
+
+Panel 4 (lower-left diagonal panel): Respectful, non-violent symbolic scene marking the Beirut-area strike breaching a ceasefire alongside airport road blockades. Overlooking the rolling terraced ridges of Mount Lebanon silhouetted against a bold flat carmine-crimson sky stripe, a noble flat-topped Lebanese cedar tree stands sharply carved in black and Prussian cobalt ink beside distant quiet hillside apartment silhouettes with one slender curling wisp of stark-ivory smoke fading high in the background. In the lower foreground across a curving paved road sits a crisp blank solid crimson-and-ivory striped road barricade gate with two upright rolling passenger suitcases waiting quietly beside it. Tasteful, calm, somber, zero fireballs, zero rubble gore, zero flags.
+
+Panel 5 (lower-right diagonal panel): Crisp coastal maritime rescue scene in Spain's Canary Islands (Lanzarote). Tilted dramatically at a steep angle onto jagged carved black volcanic lava shoreline rocks sits a sleek white-and-cobalt fiberglass sailing yacht with furled sails (100% blank hull, zero letters or numbers). Curving prominently across churning Prussian cobalt blue and foaming ivory Atlantic surf around the vessel floats a bold carmine-crimson cylindrical oil-containment boom protecting the coast. Resting on the rocky lava foreground beside a taut corrugated dewatering pump hose arching from the yacht deck are a neat coil of saffron-amber salvage rope and a classic round carmine-crimson-and-ivory rescue life ring (100% blank, zero lettering).
+
+Balanced modernist woodcut poster energy, ultra-crisp carved lines, clean separation between all five slanted panels via thick stark-ivory diagonal gutters.
+"""
+
+[[story]]
+headline = "Russia hits Kyiv power and water grid just after Christmas truce ends"
+summary = "Just over an hour after a 48-hour U.S.-brokered Christmas ceasefire expired at 11:01 p.m. local time on December 25, Russian ballistic missiles and 73 drones struck Ukraine overnight into December 26, with Ukrainian forces reporting 56 drones downed. Kyiv Mayor Vitali Klitschko reported one person killed and 14 injured as strikes hit power plants, transmission lines, and a water pumping station, leaving more than 3,000 apartment buildings without heating or electricity."
+visual = "In the upper-left diagonal panel, a tall electrical transmission tower with slack snapped cables rises behind dark snow-rimmed apartment blocks with a few warm amber windows, beside a close-up cobalt cast-iron water faucet dripping a single frozen droplet."
+source_name = "The Guardian"
+source_url = "https://www.theguardian.com/world/2026/dec/26/kyiv-hit-missiles-after-christmas-ceasefire-ends-russia"
+
+[[story]]
+headline = "U.S. lawmakers warn Trump on Cuba as Díaz-Canel vows no surrender"
+summary = "Republicans and Democrats in Congress sounded the alarm on December 26 that any preemptive U.S. strike on Cuba without congressional authorization would be illegal, after President Donald Trump hinted action could be imminent amid troop deployments to Guantánamo Bay and a warship filmed off Cuba's coast. Addressing delegates in Villa Clara province, Cuban President Miguel Díaz-Canel warned against the 'latent danger of aggression' and declared there would be 'no surrender and no surprises.'"
+visual = "In the upper-right diagonal panel, a brass spyglass rests on Havana's sweeping stone Malecón seawall beside a blue vintage convertible and colonial arches, gazing across choppy cobalt waves toward a distant gray-black warship silhouette under a crimson sky band."
+source_name = "The Guardian"
+source_url = "https://www.theguardian.com/us-news/2026/dec/26/cuba-trump-attack-us-lawmakers"
+
+[[story]]
+headline = "Israel kills Hezbollah's military chief near Beirut, breaching June truce"
+summary = "An Israeli airstrike on Dohat al-Hoss in the Mount Lebanon area south of Beirut killed Hezbollah's senior military commander Mohammed Ali Sharf (also known as Abu Issa / Bilal Abu Issa)—the closest attack to Lebanon's capital since the June 3 ceasefire and the first under Prime Minister Gadi Eisenkot. Hours earlier, Hezbollah supporters blocked roads leading to Beirut's international airport amid an escalating standoff with the Lebanese government."
+visual = "In the lower-left diagonal panel, a sculpted Lebanese cedar tree and hillside apartments stand beneath a crimson sky band and one slender curl of distant smoke, above a curving highway where two passenger suitcases wait beside a blank striped road barricade."
+source_name = "The Guardian"
+source_url = "https://www.theguardian.com/world/2026/dec/26/israel-hits-military-target-near-beirut-in-worst-breach-of-june-ceasefire"
+
+[[story]]
+headline = "FIDE World Rapid and Blitz Chess Championships open in Istanbul"
+summary = "The five-day 2026 FIDE World Rapid and Blitz Championships kicked off on December 26 in Istanbul, marking Türkiye's first time hosting the prestigious year-end event. Featuring a total prize fund exceeding €1 million ($1.07 million), elite players are competing for four world titles across Open and Women's Rapid and Blitz competitions."
+visual = "In the tall central diamond-wedge panel, a carved cobalt knight and ivory king face off on a tilted chessboard beside an amber dual-dial mechanical chess clock with unnumbered faces, framed before Istanbul's mosque domes, minarets, and Bosphorus suspension bridge."
+source_name = "Anadolu Agency"
+source_url = "https://aa.com.tr/en/world/turkiye-hosts-world-rapid-and-blitz-chess-championships-for-first-time/4171795"
+
+[[story]]
+headline = "Lanzarote triggers pollution pre-alert for grounded yacht with 1,500 L fuel"
+summary = "Canary Islands authorities activated a marine pollution emergency pre-alert on December 26 after a grounded sailing yacht off Playa Honda in San Bartolomé, Lanzarote—carrying up to 1,500 liters of light fuel—began taking on water and listing. No spill has been detected yet, and Salvamento Marítimo, Guardia Civil, local police, and Arrecife firefighters planned to pump out the vessel at Sunday's low tide before towing it to port."
+visual = "In the lower-right diagonal panel, a white-and-cobalt sailing yacht lists in foaming Atlantic surf encircled by a crimson floating containment boom beside black volcanic shore rocks, a coiled saffron-amber salvage rope, a blank life ring, and a shore pump hose."
+source_name = "RTVE"
+source_url = "https://www.rtve.es/noticias/20261226/lanzarote-declara-prealerta-por-riesgo-contaminacion-maritima-tras-encallar-barco-con-1500-litros-combustible/17374901.shtml"
