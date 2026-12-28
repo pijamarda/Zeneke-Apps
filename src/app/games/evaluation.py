@@ -5,7 +5,8 @@ only. Each result goes through:
 
 1. static checks on the HTML (this module),
 2. a headless-browser smoke test under the gallery's sandbox (browser_checks),
-3. state-based play-tests when the game exposes window.gameState (browser_checks),
+3. play-tests through the game's test hook (browser_checks): the suite that
+   game.toml names with play_tests, window.gameState by default,
 4. an AI judge for every rule (judge),
 
 then the verdicts are merged and written to <result>/evaluation.toml. meta.toml,
@@ -67,7 +68,29 @@ CHECKS = {c.id: c for c in [
     Check('play.moves', False, "the hero's tile changes while a direction is held"),
     Check('play.eats_dots', False, 'dotsLeft goes down while moving'),
     Check('play.enemies_leave_pen', False, 'an enemy leaves the pen'),
+    # The "lander" suite (lander_checks.py), driven through window.lander.
+    Check('play.lander_hook', True, 'window.lander has every function, and state() every field'),
+    Check('play.lander_thrust_key', False, 'holding Up slows the fall'),
+    Check('play.lander_physics', True, 'gravity, thrust and rotation match the prompt to 1%'),
+    Check('play.lander_fuel', False, 'thrust burns 10 fuel per second and does nothing at 0'),
+    Check('play.lander_terrain', False, 'the same seed gives the same terrain, other seeds differ'),
+    Check('play.lander_pads', False, '3 flat pads, 20, 35 and 60 m wide, multipliers 5, 3 and 2'),
+    Check('play.lander_start', True, 'each round starts where the prompt says'),
+    Check('play.lander_landing', True, 'slow level touchdowns on a pad land, the others crash'),
+    Check('play.lander_autopilot', True, 'the autopilot lands at least 8 of 10 seeds'),
 ]}
+
+# Play-test suites a game.toml can name with play_tests (see browser_checks).
+PLAY_SUITES = ('gamestate', 'lander')
+
+
+@dataclass
+class Metric:
+    """A score a play-test suite measured, e.g. autopilot landings out of 10."""
+    id: str
+    label: str
+    value: int
+    total: int
 
 
 @dataclass
@@ -138,6 +161,14 @@ def static_checks(html):
 # ---------------------------------------------------------------------------
 # Per-game rule mapping
 # ---------------------------------------------------------------------------
+
+def check_play_tests(game_dir, name):
+    """Raise EvaluationConfigError unless `name` is a known play-test suite."""
+    if name not in PLAY_SUITES:
+        raise EvaluationConfigError(
+            f'{Path(game_dir) / "game.toml"}: unknown play_tests "{name}" '
+            f'(known: {", ".join(PLAY_SUITES)})')
+
 
 def load_rule_map(game_dir, rules_total):
     """{check id: rule number} from <game_dir>/checks.toml; {} when there is none."""
@@ -237,6 +268,7 @@ class Evaluation:
     judge_log: str | None = None
     date: datetime.date | None = None
     checks: list = field(default_factory=list)  # CheckResult, for the record
+    metrics: list = field(default_factory=list)  # Metric
 
     @property
     def rules_met(self):
@@ -267,6 +299,9 @@ def format_evaluation(ev):
         lines += ['', '[[rule]]', f'number = {v.number}',
                   f'pass = {_toml_value(v.passed) if v.passed is not None else _toml_value("unknown")}',
                   f'source = {_toml_value(v.source)}', f'evidence = {_toml_value(v.evidence)}']
+    for m in ev.metrics:
+        lines += ['', '[[metric]]', f'id = {_toml_value(m.id)}', f'label = {_toml_value(m.label)}',
+                  f'value = {m.value}', f'total = {m.total}']
     for c in ev.checks:
         lines += ['', '[[check]]', f'id = {_toml_value(c.id)}', f'status = {_toml_value(c.status)}',
                   f'evidence = {_toml_value(c.evidence)}']

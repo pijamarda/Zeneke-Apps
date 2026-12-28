@@ -76,6 +76,7 @@ class Command(BaseCommand):
         if not game_obj.rules_total:
             raise CommandError(f'{game_obj.path / "game.toml"} needs rules_total')
         try:
+            evaluation.check_play_tests(game_obj.path, game_obj.play_tests)
             rule_map = evaluation.load_rule_map(game_obj.path, game_obj.rules_total)
         except evaluation.EvaluationConfigError as exc:
             raise CommandError(str(exc)) from exc
@@ -150,7 +151,7 @@ class Command(BaseCommand):
         html = result.game_file.read_bytes()
         checks = evaluation.static_checks(html.decode('utf-8', 'replace'))
         with tempfile.TemporaryDirectory(prefix='game-eval-') as shots_dir:
-            report = browser_checks.run_browser_checks(html, shots_dir)
+            report = browser_checks.run_browser_checks(html, shots_dir, play_tests=game.play_tests)
             if report.hint:
                 hints.add(report.hint)
             if report.cover_shot:
@@ -179,4 +180,4 @@ class Command(BaseCommand):
                 }
         verdicts = evaluation.merge(game.rules_total, rule_map, by_id, judged)
         return evaluation.Evaluation(verdicts=verdicts, outcome=evaluation.automatic_outcome(by_id),
-                                     checks=checks, **base, **judge_fields), None
+                                     checks=checks, metrics=report.metrics, **base, **judge_fields), None

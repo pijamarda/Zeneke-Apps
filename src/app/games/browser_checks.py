@@ -1,5 +1,7 @@
 """Headless-browser checks for a generated game: a smoke test, and play-tests
-when the game exposes window.gameState.
+through the game's test hook. Which play-tests run is the game's choice
+(play_tests in game.toml): "gamestate" (this module, window.gameState, the
+default) or "lander" (lander_checks.py, window.lander).
 
 The game is served from a fake origin with the gallery's own Content-Security-
 Policy (views.GAME_CSP), so it runs under the same sandbox as on the site: no
@@ -75,21 +77,38 @@ class BrowserReport:
     cover_shot: Path | None = None  # the start screen cropped to the game's canvas
     hint: str = ''
     has_hook: bool = False
+    metrics: list = field(default_factory=list)  # Metric
 
     def by_id(self):
         return {c.id: c for c in self.checks}
+
+
+def suite_checks(play_tests):
+    """The check ids a play-test suite reports."""
+    if play_tests == 'lander':
+        from .lander_checks import LANDER_CHECKS
+        return LANDER_CHECKS
+    return PLAY_CHECKS
+
+
+def _run_suite(play_tests, browser, html, budget_seconds, report):
+    if play_tests == 'lander':
+        from .lander_checks import play_lander
+        return play_lander(browser, html, budget_seconds, report)
+    return _play(browser, html, budget_seconds, report)
 
 
 def _skipped(ids, reason):
     return [CheckResult(i, SKIP, reason) for i in ids]
 
 
-def run_browser_checks(html, screenshots_dir, *, play_budget_seconds=60):
-    """Smoke-test the game and, if it has window.gameState, play-test it."""
+def run_browser_checks(html, screenshots_dir, *, play_tests='gamestate', play_budget_seconds=60):
+    """Smoke-test the game and play-test it with its suite, if it has that suite's hook."""
+    all_checks = SMOKE_CHECKS + suite_checks(play_tests)
     try:
         from playwright.sync_api import Error as PlaywrightError, sync_playwright
     except ImportError:
-        return BrowserReport(_skipped(SMOKE_CHECKS + PLAY_CHECKS, 'Playwright is not installed'),
+        return BrowserReport(_skipped(all_checks, 'Playwright is not installed'),
                              hint=INSTALL_HINT)
     html = html.decode('utf-8', 'replace') if isinstance(html, bytes) else html
     screenshots_dir = Path(screenshots_dir)
@@ -100,16 +119,16 @@ def run_browser_checks(html, screenshots_dir, *, play_budget_seconds=60):
                 browser = pw.chromium.launch()
             except PlaywrightError as exc:
                 reason = f'Chromium could not start: {str(exc).splitlines()[0]}'
-                return BrowserReport(_skipped(SMOKE_CHECKS + PLAY_CHECKS, reason), hint=INSTALL_HINT)
+                return BrowserReport(_skipped(all_checks, reason), hint=INSTALL_HINT)
             try:
                 report = BrowserReport()
                 report.checks += _smoke(browser, html, screenshots_dir, report)
-                report.checks += _play(browser, html, play_budget_seconds, report)
+                report.checks += _run_suite(play_tests, browser, html, play_budget_seconds, report)
                 return report
             finally:
                 browser.close()
     except PlaywrightError as exc:
-        return BrowserReport(_skipped(SMOKE_CHECKS + PLAY_CHECKS, f'browser error: {exc}'))
+        return BrowserReport(_skipped(all_checks, f'browser error: {exc}'))
 
 
 class _GamePage:

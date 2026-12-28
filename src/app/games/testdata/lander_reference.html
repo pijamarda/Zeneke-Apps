@@ -1,0 +1,212 @@
+<!doctype html>
+<!--
+  Reference lander for the "lander" play-tests (games/tests_browser.py).
+  Not a gallery result: a small game that follows the Lunar Lander prompt v1
+  physics and window.lander hook exactly, with a simple autopilot. Tests make
+  broken variants of it by replacing marked lines.
+  Controls: Space/Enter start, Up/W thrust, Left/Right or A/D rotate,
+  T autopilot, P/Escape pause.
+-->
+<html><head><meta charset="utf-8"><title>Test Lander</title></head>
+<body style="margin:0;background:#000">
+<canvas id="c" width="800" height="600"></canvas>
+<script>
+'use strict';
+const DT = 1 / 60;
+const G = 1.62;                      // GRAVITY
+const THRUST = 4.0;
+const TURN = 90;                     // degrees per second
+const BURN = 10;                     // fuel per second
+const WORLD_W = 1000;
+const FEET = [[-5, -5], [5, -5]];
+const HULL = [[-4, -3], [4, -3], [4, 6], [-4, 6]];
+
+function mulberry32(a) {
+  return function () {
+    a |= 0; a = a + 0x6D2B79F5 | 0;
+    let t = Math.imul(a ^ a >>> 15, 1 | a);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+
+let world = null, ship = null, game = null;
+
+function makeWorld(seed) {
+  const rnd = mulberry32(seed);      // TERRAIN_RANDOM
+  const widths = [[20, 5], [35, 3], [60, 2]];
+  for (let i = 2; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [widths[i], widths[j]] = [widths[j], widths[i]]; }
+  const terrain = [], pads = [];
+  const third = WORLD_W / 3;
+  for (let k = 0; k < 3; k++) {
+    const start = k * third, end = (k + 1) * third;
+    const [w, mult] = widths[k];
+    const x1 = start + 30 + rnd() * (third - 60 - w), x2 = x1 + w;
+    const py = 40 + rnd() * 250;
+    pads.push({ x1, x2, y: py, multiplier: mult });
+    for (let x = start; x < x1 - 5; x += 15 + rnd() * 15) terrain.push([x, 20 + rnd() * 330]);
+    terrain.push([x1, py], [x2, py]);
+    for (let x = x2 + 15; x < end - 5; x += 15 + rnd() * 15) terrain.push([x, 20 + rnd() * 330]);
+  }
+  terrain.push([WORLD_W, 20 + rnd() * 330]);
+  return { terrain, pads, startX: 200 + rnd() * 600, startVx: -15 + rnd() * 30 };
+}
+
+function groundAt(x) {
+  const t = world.terrain;
+  if (x <= t[0][0]) return t[0][1];
+  for (let i = 1; i < t.length; i++) {
+    if (x <= t[i][0]) {
+      const [ax, ay] = t[i - 1], [bx, by] = t[i];
+      return ay + (by - ay) * (x - ax) / (bx - ax);
+    }
+  }
+  return t[t.length - 1][1];
+}
+
+function worldPoint([px, py]) {
+  const a = ship.angle * Math.PI / 180;
+  // Positive angle tilts the ship's top to the right (clockwise).
+  return [ship.x + px * Math.cos(a) + py * Math.sin(a), ship.y - px * Math.sin(a) + py * Math.cos(a)];
+}
+
+function newRound(seed) {
+  world = makeWorld(seed);
+  ship = { x: world.startX, y: 650, vx: world.startVx, vy: 0, angle: 0,
+           fuel: Math.max(500, 1000 - 100 * (game.round - 1)) };
+  game.outcome = null; game.pad = null; game.seed = seed; game.descending = false;
+}
+
+function newGame(seed) {
+  game = { screen: 'playing', round: 1, score: 0, ships: 3, tick: 0, autopilot: false,
+           outcome: null, pad: null, seed, descending: false, duty: 0 };
+  newRound(seed);
+}
+
+function autopilot() {
+  // Pick the widest pad, cruise above the terrain to it, then come straight down.
+  const pad = world.pads.reduce((a, b) => (b.x2 - b.x1 > a.x2 - a.x1 ? b : a));
+  const tx = (pad.x1 + pad.x2) / 2, dx = tx - ship.x;
+  const h = ship.y - 5 - pad.y;
+  if (Math.abs(dx) < 8 && Math.abs(ship.vx) < 1.5) game.descending = true;
+  let vxWanted, vyWanted;
+  if (!game.descending) {
+    vxWanted = Math.sign(dx) * Math.min(25, Math.sqrt(1.6 * Math.abs(dx)));
+    const lo = Math.min(ship.x, tx) - 60, hi = Math.max(ship.x, tx) + 60;
+    const peak = Math.max(...world.terrain.filter(p => p[0] >= lo && p[0] <= hi).map(p => p[1]), pad.y);
+    vyWanted = Math.max(-8, Math.min(8, (peak + 40 - ship.y) * 0.5));
+  } else {
+    vxWanted = h < 12 ? 0 : Math.max(-2, Math.min(2, dx * 0.3));
+    vyWanted = h < 12 && Math.abs(ship.vx) > 0.4 ? 0 : -Math.max(0.8, Math.min(15, h * 0.25));
+  }
+  const ax = (vxWanted - ship.vx) * 1.5, ay = Math.max(0.3, (vyWanted - ship.vy) * 2 + G);
+  const limit = game.descending ? (h < 3 ? 2 : h < 15 ? 6 : 25) : 45;
+  const target = Math.max(-limit, Math.min(limit, Math.atan2(ax, ay) * 180 / Math.PI));
+  // Thrust just enough for the vertical need at the target tilt (pulse-width by duty).
+  const need = ay / Math.cos(target * Math.PI / 180);
+  game.duty = (game.duty || 0) + Math.min(1, need / THRUST);
+  const thrust = game.duty >= 1 && Math.abs(ship.angle - target) < 25;
+  if (game.duty >= 1) game.duty -= 1;
+  return { thrust, left: ship.angle > target + 0.75, right: ship.angle < target - 0.75 };
+}
+
+function tick(input) {
+  if (game.outcome) return;
+  const ctl = game.autopilot ? autopilot() : input;   // CONTROLS
+  // (a) rotate
+  if (ctl.left) ship.angle -= TURN * DT;
+  if (ctl.right) ship.angle += TURN * DT;
+  ship.angle = Math.max(-90, Math.min(90, ship.angle));   // CLAMP
+  // (b) velocity
+  const a = ship.angle * Math.PI / 180;
+  let ax = 0, ay = -G;
+  if (ctl.thrust && ship.fuel > 0) {
+    ax += THRUST * Math.sin(a); ay += THRUST * Math.cos(a);
+    ship.fuel = Math.max(0, ship.fuel - BURN * DT);
+  }
+  ship.vx += ax * DT; ship.vy += ay * DT;
+  // (c) position
+  ship.x += ship.vx * DT; ship.y += ship.vy * DT;
+  if (ship.x < 5) { ship.x = 5; ship.vx = 0; }
+  if (ship.x > WORLD_W - 5) { ship.x = WORLD_W - 5; ship.vx = 0; }
+  game.tick++;
+  const feet = FEET.map(worldPoint), hull = HULL.map(worldPoint);
+  const touching = feet.concat(hull).some(([px, py]) => py <= groundAt(px));
+  if (!touching) return;
+  const hullTouch = hull.some(([px, py]) => py <= groundAt(px));
+  const padIndex = world.pads.findIndex(p => feet.every(([fx]) => fx >= p.x1 && fx <= p.x2));  // PAD_TEST
+  const soft = Math.abs(ship.vy) <= 2.0 && Math.abs(ship.vx) <= 1.0 && Math.abs(ship.angle) <= 8;
+  if (!hullTouch && padIndex >= 0 && soft) {
+    game.outcome = 'landed'; game.pad = padIndex; game.screen = 'landed';
+    game.score += 50 * world.pads[padIndex].multiplier + Math.floor(ship.fuel / 10);
+  } else {
+    game.outcome = 'crashed'; game.screen = 'crashed'; game.ships--;
+  }
+  ship.vx = 0; ship.vy = 0;
+}
+
+function snapshot() {
+  return {
+    screen: game.screen, tick: game.tick, round: game.round, score: game.score, ships: game.ships,
+    fuel: ship.fuel, x: ship.x, y: ship.y, vx: ship.vx, vy: ship.vy, angle: ship.angle,
+    outcome: game.outcome, pad: game.pad,
+    terrain: world.terrain.map(p => [p[0], p[1]]),
+    pads: world.pads.map(p => ({ x1: p.x1, x2: p.x2, y: p.y, multiplier: p.multiplier })),
+  };
+}
+
+let hooked = false;
+window.lander = {                                          // HOOK
+  reset(seed) { hooked = true; newGame(seed | 0); return snapshot(); },
+  place(s) { Object.assign(ship, { x: s.x, y: s.y, vx: s.vx, vy: s.vy, angle: s.angle });
+             game.outcome = null; game.pad = null; game.screen = 'playing'; },
+  step(n, input) {
+    const i = Object.assign({ thrust: false, left: false, right: false }, input || {});
+    for (let k = 0; k < n && !game.outcome; k++) tick(i);
+    return snapshot();
+  },
+  setAutopilot(on) { game.autopilot = !!on; },
+  state() { return snapshot(); },
+};
+
+// Real-time play.
+newGame(Math.floor(Math.random() * 1e9));
+game.screen = 'start';
+const keys = {};
+addEventListener('keydown', e => {
+  keys[e.key] = true;
+  if ((e.key === ' ' || e.key === 'Enter') && (game.screen === 'start' || game.screen === 'gameover')) {
+    newGame(Math.floor(Math.random() * 1e9));
+  }
+  if (e.key === 'p' || e.key === 'P' || e.key === 'Escape') {
+    if (game.screen === 'playing') game.screen = 'paused'; else if (game.screen === 'paused') game.screen = 'playing';
+  }
+  if (e.key === 't' || e.key === 'T') game.autopilot = !game.autopilot;
+});
+addEventListener('keyup', e => { keys[e.key] = false; });
+
+const g = document.getElementById('c').getContext('2d');
+let last = performance.now(), acc = 0;
+function frame(now) {
+  acc += Math.min(0.25, (now - last) / 1000); last = now;
+  while (acc >= DT) {
+    acc -= DT;
+    if (!hooked && game.screen === 'playing') {
+      tick({ thrust: keys.ArrowUp || keys.w, left: keys.ArrowLeft || keys.a, right: keys.ArrowRight || keys.d });
+    }
+  }
+  const sx = 0.8, sy = 0.8;
+  g.fillStyle = '#000'; g.fillRect(0, 0, 800, 600);
+  g.strokeStyle = '#ccc'; g.beginPath();
+  world.terrain.forEach(([x, y], i) => (i ? g.lineTo : g.moveTo).call(g, x * sx, 600 - y * sy));
+  g.stroke();
+  g.fillStyle = '#0f0';
+  world.pads.forEach(p => g.fillRect(p.x1 * sx, 600 - p.y * sy - 2, (p.x2 - p.x1) * sx, 3));
+  g.fillStyle = game.screen === 'start' ? '#08f' : '#fff';
+  g.fillRect(ship.x * sx - 4, 600 - ship.y * sy - 6, 8, 10);
+  g.fillStyle = '#fff'; g.font = '14px monospace';
+  g.fillText(`${game.screen} fuel ${ship.fuel.toFixed(0)} score ${game.score}`, 10, 20);
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script></body></html>

@@ -4,7 +4,7 @@ Content for the public gallery at `/games/`. Every folder here is read on each r
 
 ```
 <game>/
-  game.toml          name, prompt_version, rules_total
+  game.toml          name, prompt_version, rules_total, optional play_tests
   prompt.md          the prompt only: paste it into a model's chat as is
   <vendor>/          anthropic, openai, google, xai, deepseek, mistral, ...
     <model>/         e.g. claude-opus-5-5, gpt-5
@@ -144,12 +144,14 @@ What it does for each result:
 1. **Recorded failure** (no game): all rules fail, the outcome is broken, and no judge runs.
 2. **Static checks** on the HTML: browser storage, external resources, Web Audio, a canvas.
 3. **Browser smoke test**, under the gallery's sandbox: does it load without errors, draw something, and react to a click, Space, Enter and the arrows? It takes four screenshots along the way.
-4. **Play-tests**, only when the game exposes `window.gameState` (Pac-Man rule 25): the start screen, movement, eating dots, enemies leaving the pen, and pause.
+4. **Play-tests**, through the game's test hook. `play_tests` in `game.toml` says which set runs:
+   - `gamestate` (the default, Arkanoid and Pac-Man): only when the game exposes `window.gameState` (Pac-Man rule 25). It checks the start screen, movement, eating dots, enemies leaving the pen, and pause.
+   - `lander` (Lunar Lander): through `window.lander` (rule 26). First, with real keys, the start screen, pause and holding thrust. Then through the hook, with no real time involved: gravity, thrust and rotation against the prompt's numbers (1% tolerance), fuel, seeded terrain, the three pads, the start of a round and the landing limits. Last, it flies the autopilot from the start of seeds 1 to 10, one tick at a time. A tick that changes the speed by more than gravity and full thrust allow, moves the ship without its speed, or adds fuel ends that flight as a crash. Rule 22 passes at 8 or more landings. The count is saved as the `autopilot` metric. Without the hook, every lander play-test except the hook check is skipped.
 5. **AI judge**: one `claude -p` run with only Read access to a temp folder that holds the prompt, the game, the screenshots and `checks.json`. It isn't told which model wrote the game. It decides every rule, with evidence. Like a game run, its log is audited. It costs one judge run on your plan per result.
 
 `<game>/checks.toml` says which check covers which rule. A failed check always fails its rule. Only checks that are conclusive both ways (no storage, no external resources, the `window.gameState` shape) can pass a rule on their own. The judge decides everything else.
 
-The verdict goes to `<game>/<vendor>/<slug>/evaluation.toml`. It holds the rules met, the automatic outcome (broken when the game doesn't load or draw), one `[[rule]]` per rule with `pass`, `source` and `evidence`, and the judge's model, cost and log. `meta.toml` is never touched. In the gallery, your own `outcome` and `rules_met` in `meta.toml` always win. Values that only come from the evaluation are marked "(auto)". The result page lists the failed rules with their evidence.
+The verdict goes to `<game>/<vendor>/<slug>/evaluation.toml`. It holds the rules met, the automatic outcome (broken when the game doesn't load or draw), one `[[rule]]` per rule with `pass`, `source` and `evidence`, one `[[metric]]` per score a play-test measured (`id`, `label`, `value`, `total`, such as the lander's autopilot landings), and the judge's model, cost and log. Metrics are written with `--no-judge` too. The cards and result pages show each one as a badge, for example "Autopilot 7/10 (auto)". `meta.toml` is never touched. In the gallery, your own `outcome` and `rules_met` in `meta.toml` always win. Values that only come from the evaluation are marked "(auto)". The result page lists the failed rules with their evidence.
 
 Judge logs go to `src/app/games/run-logs/<game>/judge-<vendor>-<slug>-<time>.jsonl`.
 
@@ -174,7 +176,7 @@ Edit `prompt.md` and bump `prompt_version` in `game.toml` in the same commit. Re
 
 ## Add a game
 
-Create `<game>/game.toml` and `<game>/prompt.md`. A game folder without both files is not listed. Add `runs.toml` to generate results with the command, and `checks.toml` to map automatic checks to the prompt's rule numbers.
+Create `<game>/game.toml` and `<game>/prompt.md`. A game folder without both files is not listed. Add `runs.toml` to generate results with the command, and `checks.toml` to map automatic checks to the prompt's rule numbers. To use a play-test set other than `gamestate`, name it with `play_tests` in `game.toml` (`lander`, for example). An unknown name stops `evaluate_game_results` with an error.
 
 ## Sandbox
 

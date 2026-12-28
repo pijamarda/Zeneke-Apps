@@ -15,6 +15,9 @@
                     {% if result.rules_met is not None %}
                         <span class="badge text-bg-dark border border-secondary-subtle">{{ result.rules_met }}{% if game.rules_total %}/{{ game.rules_total }}{% endif %} reglas{% if result.rules_met_is_auto %} <span class="fw-normal opacity-75" title="Valor de la evaluación automática">(auto)</span>{% endif %}</span>
                     {% endif %}
+                    {% for metric in result.metrics %}
+                        <span class="badge text-bg-dark border border-secondary-subtle" title="Valor de la evaluación automática"><i class="bi bi-robot me-1"></i>{{ metric.label }} {{ metric.value }}/{{ metric.total }} <span class="fw-normal opacity-75">(auto)</span></span>
+                    {% endfor %}
                     {% if result.cost_label %}
                         <span class="badge text-bg-dark border border-secondary-subtle" title="{% if result.cost_is_estimate %}Coste estimado a partir de los tokens de salida{% else %}Coste de generarlo{% endif %}, a precio de API"><i class="bi bi-coin me-1"></i>{{ result.cost_label }}</span>
                     {% endif %}

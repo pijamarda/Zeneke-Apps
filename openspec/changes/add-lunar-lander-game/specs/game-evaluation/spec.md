@@ -3,7 +3,7 @@
 ## ADDED Requirements
 
 ### Requirement: Play-test suite is chosen per game
-A game's `game.toml` MAY name its play-test suite with `play_tests`. The evaluator SHALL run only that suite's play-tests. When `play_tests` is missing, it SHALL run the `window.gameState` suite as before. An unknown suite name SHALL stop the evaluation with an error naming the file.
+The evaluator SHALL run only the play-test suite that a game's `game.toml` names with `play_tests`. When `play_tests` is missing, it SHALL run the `window.gameState` suite as before. An unknown suite name SHALL stop the evaluation with an error naming the file.
 
 #### Scenario: Existing games are unaffected
 - **WHEN** Fer evaluates a Pac-Man or Arkanoid result after this change
@@ -14,11 +14,11 @@ A game's `game.toml` MAY name its play-test suite with `play_tests`. The evaluat
 - **THEN** `evaluate_game_results` exits with an error that names that `game.toml`
 
 ### Requirement: Lander suite checks the hook and controls
-The `lander` suite SHALL check that `window.lander` exposes every function and that `state()` has every field with an allowed value. Before any hook call, it SHALL check with real keys that start input leads to playing, that P pauses and resumes, and that holding thrust slows the fall.
+The `lander` suite SHALL check that `window.lander` exposes every function and that `state()` has every field with an allowed value. Before any call that freezes the game, reading only `state()`, it SHALL check with real keys that start input leads to playing, that P pauses and resumes, and that holding thrust slows the fall.
 
 #### Scenario: Missing hook
 - **WHEN** a lander result has no `window.lander`
-- **THEN** the hook check fails, every other hook-based check is skipped, and the key-based checks still run
+- **THEN** the hook check fails, and every other lander play-test is skipped, because none of them can read the game's state
 
 ### Requirement: Lander suite checks the physics to the number
 Through the hook, the `lander` suite SHALL place the ship in open air and compare its state after a fixed number of ticks with what the prompt's constants give. It SHALL do this for free fall, full thrust, rotation and its limit, and fuel burn, within a 1% tolerance. Each mismatch SHALL be recorded with the expected and actual values.
@@ -28,7 +28,7 @@ Through the hook, the `lander` suite SHALL place the ship in open air and compar
 - **THEN** the physics check fails with the expected and actual vertical speed after 60 ticks
 
 ### Requirement: Lander suite checks the terrain and landing limits
-The `lander` suite SHALL check that the same seed gives the same terrain, pads and start, and that different seeds differ. It SHALL check that there are three flat pads with the widths and multipliers the prompt gives. It SHALL place the ship just above a pad to check that a slow, level touchdown lands, and that a too-fast, too-tilted or off-pad touchdown crashes.
+The `lander` suite SHALL check that the same seed gives the same terrain, pads and start, and that different seeds differ. It SHALL check that there are three flat pads with the widths and multipliers the prompt gives, and that each round starts where the prompt says. It SHALL place the ship just above a pad to check that a slow, level touchdown lands, and that a too-fast, too-tilted or off-pad touchdown crashes.
 
 #### Scenario: Hard landing
 - **WHEN** the ship is placed just above a pad, falling faster than the speed limit
@@ -46,7 +46,7 @@ The `lander` suite SHALL fly the autopilot from the start of each of 10 fixed se
 - **THEN** that seed counts as a crash, with the tick where the speed jumped as evidence
 
 ### Requirement: Evaluations record metrics
-A play-test suite MAY produce metrics, each with an id, a label, a value and a total. The evaluator SHALL write them to `evaluation.toml` next to the rule verdicts. A metric SHALL be recorded even when the judge fails. Metrics SHALL NOT change `rules_met`, which counts rules only.
+The evaluator SHALL record the metrics a play-test suite produces, each with an id, a label, a value and a total. It SHALL write them to `evaluation.toml` next to the rule verdicts. Metrics SHALL be written whenever the evaluation is, also with `--no-judge`. Metrics SHALL NOT change `rules_met`, which counts rules only.
 
 #### Scenario: Metric written
 - **WHEN** a lander result is evaluated

@@ -241,3 +241,111 @@ class HookShapeTests(SimpleTestCase):
             builtins.__import__ = real_import
         self.assertIsNone(path)
         self.assertEqual(problem, browser_checks.INSTALL_HINT)
+
+
+LANDER = (Path(__file__).parent / 'testdata' / 'lander_reference.html').read_text(encoding='utf-8')
+
+
+def lander_variant(marker, new_line):
+    """The reference lander with the line that ends in `// <marker>` replaced."""
+    lines = LANDER.splitlines()
+    hits = [i for i, line in enumerate(lines) if line.rstrip().endswith(f'// {marker}')]
+    assert len(hits) == 1, marker
+    lines[hits[0]] = new_line
+    return '\n'.join(lines)
+
+
+@unittest.skipUnless(BROWSER, 'Playwright or its Chromium is not installed')
+class LanderSuiteTests(SimpleTestCase):
+    """The "lander" play-tests against the reference lander and broken copies of it."""
+
+    def setUp(self):
+        self.dir = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.dir, ignore_errors=True)
+
+    def run_checks(self, html):
+        report = browser_checks.run_browser_checks(html, self.dir, play_tests='lander')
+        return report, report.by_id()
+
+    def test_reference_passes_every_check_and_lands_every_seed(self):
+        from .lander_checks import LANDER_CHECKS
+        report, checks = self.run_checks(LANDER)
+        self.assertTrue(report.has_hook)
+        for check_id in browser_checks.SMOKE_CHECKS + LANDER_CHECKS:
+            with self.subTest(check=check_id):
+                self.assertEqual(checks[check_id].status, PASS, checks[check_id].evidence)
+        self.assertNotIn('play.hook_shape', checks)  # the gamestate suite did not run
+        self.assertEqual([(m.id, m.label, m.value, m.total) for m in report.metrics],
+                         [('autopilot', 'Autopilot', 10, 10)])
+
+    def test_without_the_hook(self):
+        from .lander_checks import LANDER_CHECKS
+        report, checks = self.run_checks(lander_variant('HOOK', 'window.notLander = {'))
+        self.assertFalse(report.has_hook)
+        self.assertEqual(checks['play.lander_hook'].status, FAIL)
+        self.assertIn('window.lander is not exposed', checks['play.lander_hook'].evidence)
+        for check_id in LANDER_CHECKS[1:]:
+            self.assertEqual(checks[check_id].status, SKIP, check_id)
+        self.assertEqual(report.metrics, [])
+
+    def test_wrong_gravity_fails_physics_with_the_numbers(self):
+        _, checks = self.run_checks(lander_variant('GRAVITY', 'const G = 9.8;'))
+        self.assertEqual(checks['play.lander_physics'].status, FAIL)
+        self.assertIn('free fall for 60 ticks: vy is -9.8000, expected -1.6200', checks['play.lander_physics'].evidence)
+
+    def test_no_tilt_limit_fails_physics(self):
+        _, checks = self.run_checks(lander_variant('CLAMP', ''))
+        self.assertEqual(checks['play.lander_physics'].status, FAIL)
+        self.assertIn('rotate right for 120 ticks: angle is 180.0000, expected 90.0000',
+                      checks['play.lander_physics'].evidence)
+
+    def test_unseeded_terrain_fails(self):
+        _, checks = self.run_checks(lander_variant('TERRAIN_RANDOM', '  const rnd = Math.random;'))
+        self.assertEqual(checks['play.lander_terrain'].status, FAIL)
+        self.assertIn('reset(3) twice', checks['play.lander_terrain'].evidence)
+
+    def test_landing_anywhere_fails(self):
+        _, checks = self.run_checks(lander_variant('PAD_TEST', '  const padIndex = 0;'))
+        self.assertEqual(checks['play.lander_landing'].status, FAIL)
+        self.assertIn("one foot off the pad: outcome 'landed', expected 'crashed'",
+                      checks['play.lander_landing'].evidence)
+
+    def test_teleporting_autopilot_counts_as_crashes(self):
+        teleport = ('  if (game.autopilot) { const p = world.pads[0]; ship.x = (p.x1 + p.x2) / 2;'
+                    ' ship.y = p.y + 5.2; ship.vx = 0; ship.vy = -0.5; }'
+                    ' const ctl = game.autopilot ? {} : input;')
+        report, checks = self.run_checks(lander_variant('CONTROLS', teleport))
+        self.assertEqual(checks['play.lander_autopilot'].status, FAIL)
+        self.assertIn('0/10 landed', checks['play.lander_autopilot'].evidence)
+        self.assertIn('1 counted as crashed: speed changed by', checks['play.lander_autopilot'].evidence)
+        self.assertIn('in one tick at tick 1', checks['play.lander_autopilot'].evidence)
+        self.assertEqual(report.metrics[0].value, 0)
+
+
+class LanderHookShapeTests(SimpleTestCase):
+    def good(self):
+        return {'missing': [], 'error': None, 'state': {
+            'screen': 'start', 'tick': 0, 'round': 1, 'score': 0, 'ships': 3, 'fuel': 1000,
+            'x': 500, 'y': 650, 'vx': 3, 'vy': 0, 'angle': 0, 'outcome': None, 'pad': None,
+            'terrain': [[0, 100], [1000, 120]],
+            'pads': [{'x1': 10, 'x2': 30, 'y': 50, 'multiplier': 5}] * 3}}
+
+    def test_good_shape(self):
+        from .lander_checks import lander_hook_problems
+        self.assertEqual(lander_hook_problems(self.good()), [])
+
+    def test_problems_are_named(self):
+        from .lander_checks import lander_hook_problems
+        hook = self.good()
+        hook['missing'] = ['setAutopilot']
+        hook['state'].update(screen='flying', fuel='full', outcome='exploded', pads=[])
+        problems = lander_hook_problems(hook)
+        self.assertEqual(problems, ['setAutopilot() is missing', "screen is 'flying'", 'fuel is not a number',
+                                    "outcome is 'exploded'", 'pads is not a list of 3 {x1, x2, y, multiplier}'])
+        self.assertEqual(lander_hook_problems(None), ['window.lander is not exposed'])
+
+    def test_free_fall_numbers_from_the_prompt(self):
+        from .lander_checks import free_fall
+        vy, dy = free_fall(60)
+        self.assertAlmostEqual(vy, -1.62)
+        self.assertAlmostEqual(dy, -1.62 * 1830 / 3600)

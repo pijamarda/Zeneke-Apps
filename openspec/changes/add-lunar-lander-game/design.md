@@ -39,10 +39,11 @@ The Pac-Man play-tests hold real keys and wait in real time. That is fine for "d
 | `play.pause` | 6 | no | real keys: P gives `paused`, P again gives `playing` |
 | `play.lander_thrust_key` | 5 | no | real keys: holding Up for 1 s leaves `vy` higher than free fall would |
 | `play.lander_physics` | 9 | yes | `place` in open air; free fall 60 ticks, thrust 60 ticks, rotate right 30 ticks (45 degrees) and 120 ticks (clamped at 90) |
-| `play.lander_fuel` | 10 | yes | 60 ticks of thrust burn 10 units; at 0 fuel, thrust does nothing |
+| `play.lander_fuel` | 10 | no (the round-by-round fuel is left to the judge) | 60 ticks of thrust burn 10 units; at 0 fuel, thrust does nothing |
 | `play.lander_terrain` | 11 | no | `reset(s)` twice gives equal `terrain`, `pads` and start; seeds 1 and 2 differ |
-| `play.lander_pads` | 12 | yes | 3 flat pads, 20, 35 and 60 m wide, with multipliers 5, 3 and 2 |
-| `play.lander_landing` | 15 | yes | placed 0.5 m above a pad's middle: `vy = -1` and level lands; `vy = -3` crashes; tilted 15 degrees crashes; over sloped ground crashes |
+| `play.lander_pads` | 12 | no (the pad markings are left to the judge) | 3 flat pads, 20, 35 and 60 m wide, with multipliers 5, 3 and 2, on seeds 1 to 3 |
+| `play.lander_start` | 13 | yes | seeds 1 to 3: y 650, x in 200 to 800, vx in -15 to 15, upright, at rest vertically, round 1, 3 ships, score 0 |
+| `play.lander_landing` | 15 | yes | placed 0.5 m above the widest pad's middle: `vy = -1` and level lands on that pad; `vy = -3` crashes; drifting at 2 m/s crashes; tilted 15 degrees and at rest just above the pad crashes; at rest with one foot over the pad and one beside it crashes |
 | `play.lander_autopilot` | 22 | yes | seeds 1 to 10: `reset`, `setAutopilot(true)`, step until `outcome` or 7200 ticks; passes at 8 or more landings |
 
 The `state()` reads go through `JSON.parse(JSON.stringify(...))` like today, so the game can't hand back live objects. The autopilot flight runs inside one `page.evaluate` per seed. It steps one tick at a time and stops the run as a crash if `|dv|` per tick goes over `(4.0 + 1.62) * dt` plus 1%, or if fuel goes up. That makes about 7200 calls in the page, not 7200 round trips from Python.
@@ -53,7 +54,7 @@ The `state()` reads go through `JSON.parse(JSON.stringify(...))` like today, so 
 
 **Batches.** `runs.toml` copies Pac-Man's runs and batches unchanged: b1 Haiku 5.5 and 4.5; b2 Sonnet 5.5, 5 and 4.6; b3 Opus 4.8, 4.7 and 4.6; b4 Opus 5.5 and 5; fable for Fable 5, 5.1 and 5.2; g-low and g-high for Gemini 4 Hydrogen, Neon and Carbon. The defaults are the same too: `max_output_tokens = 128000` and `timeout_minutes = 45`.
 
-**Reference fixture for tests.** `tests_browser.py` gets a small hand-written lander, about 200 lines, that follows the hook and physics exactly and has a simple autopilot. It is not a full game. Variants of it (wrong gravity, no clamp, a teleporting autopilot, a bounding-box landing) check that each lander check fails for the right reason.
+**Reference fixture for tests.** `games/testdata/lander_reference.html` is a small hand-written lander, about 230 lines, that follows the hook and physics exactly and has a simple autopilot. It is not a full game. Its autopilot lands all of seeds 1 to 200. Variants of it (no hook, wrong gravity, no clamp, unseeded terrain, landing anywhere, a teleporting autopilot) check that each lander check fails for the right reason.
 
 **Prompt v1 rules (draft for review):**
 

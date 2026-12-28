@@ -43,6 +43,7 @@ UNKNOWN_OUTCOME = 'unknown'
 UNKNOWN_OUTCOME_LABEL = 'Desconocido'
 
 PICTURE_FILES = ('cover.png', 'screenshot.png')  # first one present wins
+DEFAULT_PLAY_TESTS = 'gamestate'  # game.toml play_tests when it names none
 
 FAILURE_LABELS = {
     'output_limit': 'Agotó su límite de tokens de salida sin terminar el juego.',
@@ -56,6 +57,15 @@ class FailedRule:
     number: int
     evidence: str = ''
     source: str = ''
+
+
+@dataclass
+class ResultMetric:
+    """A score from evaluation.toml's [[metric]], e.g. Autopilot 7/10."""
+    id: str
+    label: str
+    value: int
+    total: int
 
 
 @dataclass
@@ -83,6 +93,7 @@ class Result:
     outcome_is_auto: bool = False
     rules_met_is_auto: bool = False
     failed_rules: list = field(default_factory=list)  # [FailedRule]
+    metrics: list = field(default_factory=list)  # [ResultMetric], always automatic
     judge_cost_usd: float | None = None
     picture_file: Path | None = None  # cover.png or screenshot.png
 
@@ -146,6 +157,7 @@ class Game:
     prompt: str
     prompt_version: int | None = None
     rules_total: int | None = None
+    play_tests: str = DEFAULT_PLAY_TESTS
     results: list = field(default_factory=list)
 
     def vendors(self):
@@ -242,7 +254,7 @@ def _date_or_none(value):
 
 
 def _read_evaluation(model_dir, prompt_version):
-    """(outcome, rules_met, failed_rules, judge_cost_usd) from evaluation.toml, or None.
+    """(outcome, rules_met, failed_rules, judge_cost_usd, metrics) from evaluation.toml, or None.
 
     An unreadable file, one with the wrong shape, or one made for another
     prompt version than the result's is ignored (and logged when broken).
@@ -271,7 +283,25 @@ def _read_evaluation(model_dir, prompt_version):
     ]
     failed.sort(key=lambda r: r.number)
     return (outcome if outcome in OUTCOME_LABELS else None, rules_met, failed,
-            _cost_or_none(data.get('judge_cost_usd')))
+            _cost_or_none(data.get('judge_cost_usd')), _metrics(path, data.get('metric', [])))
+
+
+def _metrics(path, entries):
+    """[ResultMetric] from [[metric]] entries; a broken entry is skipped and logged."""
+    if not isinstance(entries, list):
+        logger.warning('games: ignoring the metrics in %s: [[metric]] entries are malformed', path)
+        return []
+    metrics = []
+    for entry in entries:
+        value = _int_or_none(entry.get('value')) if isinstance(entry, dict) else None
+        total = _int_or_none(entry.get('total')) if isinstance(entry, dict) else None
+        label = _str_or(entry.get('label'), '') if isinstance(entry, dict) else ''
+        metric_id = _str_or(entry.get('id'), '') if isinstance(entry, dict) else ''
+        if not (metric_id and label and value is not None and total and 0 <= value <= total):
+            logger.warning('games: ignoring a malformed [[metric]] in %s: %r', path, entry)
+            continue
+        metrics.append(ResultMetric(metric_id, label, value, total))
+    return metrics
 
 
 def _load_result(root, game, vendor_dir, model_dir):
@@ -305,7 +335,7 @@ def _load_result(root, game, vendor_dir, model_dir):
         result.cost_is_estimate = result.cost_usd is not None
     evaluation = _read_evaluation(model_dir, result.prompt_version) if _inside(root, model_dir / 'evaluation.toml') else None
     if evaluation:
-        auto_outcome, auto_rules_met, result.failed_rules, result.judge_cost_usd = evaluation
+        auto_outcome, auto_rules_met, result.failed_rules, result.judge_cost_usd, result.metrics = evaluation
         if result.outcome == UNKNOWN_OUTCOME and auto_outcome:
             result.outcome, result.outcome_is_auto = auto_outcome, True
         if result.rules_met is None and auto_rules_met is not None:
@@ -346,6 +376,7 @@ def _load_game(root, game_dir):
         prompt=prompt,
         prompt_version=_int_or_none(info.get('prompt_version')),
         rules_total=_int_or_none(info.get('rules_total')),
+        play_tests=_str_or(info.get('play_tests'), DEFAULT_PLAY_TESTS),
     )
     for vendor_dir in _subfolders(root, game_dir):
         for model_dir in _subfolders(root, vendor_dir):
