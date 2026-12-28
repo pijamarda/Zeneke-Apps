@@ -1,0 +1,59 @@
+title = "Beau Greaves History, Serbia Vote, Hokkaido Snow, Somalia Ban & Clásico"
+generated_at = "2026-12-28T07:02:21Z"
+image_model = "Nano Banana 3"
+image_style = "Risograph Screenprint"
+agent_model = "Antigravity"
+image_aspect_ratio = "16:9"
+duration_seconds = 106
+cost_usd_estimated = 0.08
+tokens_estimated = 14500
+image_prompt = """
+4-color Risograph screenprint editorial montage on warm cream archival paper with tactile halftone dot grain, crisp ink-trap edges, and subtle overprint registration charm, depicting five major global and Spanish news stories from December 27, 2026 in a cohesive 16:9 widescreen poster composition. Arrange the five scenes in an asymmetrical staggered Swiss rectangular grid separated by crisp off-white cream gutters: one tall full-height vertical panel along the left side (about 30% width), and the remaining right 70% divided horizontally into two staggered rows—top row split wide-left / narrower-right, bottom row split narrower-left / wide-right. Strictly use ONLY four flat spot inks on warm cream archival paper: deep charcoal-slate ink (key ink), vivid vermilion-orange ink, bright cerulean-teal ink, and luminous marigold-yellow ink, combining flat graphic shapes, coarse halftone stipple shading, and crisp translucent overprint overlaps. Bold modernist contrast, zero muddy airbrushed gradients, zero watercolor washes. Strictly NO text, NO words, NO letters, NO numbers, NO digits, NO Roman numerals, NO captions, NO speech bubbles, NO newspaper headlines, NO logos, NO brand marks, NO flags, NO coats of arms, NO scoreboard digits, NO jersey markings, NO aircraft liveries, NO stamp graphics, NO currency symbols, NO ruler tick marks, NO signatures, and NO watermarks anywhere inside any panel or gutter—every dartboard ring, envelope, paper bill, flask, ballot, fuselage, sign, and wall must remain completely blank of markings or typography.
+
+Panel 1 (tall full-height vertical panel on the left, 30% width): Iconic celebratory sports scene marking history in London's World Darts Championship. In the upper background rises the grand arched rose-window glass conservatory silhouette of Alexandra Palace in cerulean-teal and charcoal-slate halftone, pierced by diagonal marigold-yellow stage spotlights and sparse geometric confetti diamonds. Dominating the central and lower foreground is a crisp angled close-up of a classic circular bristle dartboard made purely of alternating cream, charcoal-slate, vermilion-orange, and cerulean-teal geometric segments and thin clean wire rings—with a COMPLETELY BLANK solid charcoal outer band containing ZERO numbers, ZERO digits, and ZERO tick marks. Tightly clustered right inside one narrow vermilion-orange outer double-ring segment are three sleek feathered steel-tip darts angled dynamically from the left, with joyful flat abstract bursts of marigold light radiating behind them.
+
+Panel 2 (top-middle wide horizontal panel): Civic milestone for Serbia's presidential election led by a student movement and a chemistry professor. Centered on a modernist desk in crisp front-three-quarter view sits a transparent cerulean-teal-tinted glass ballot box brimming with neatly folded cream paper ballots (100% blank, zero markings). Grouped closely beside the ballot box are a classic clean brass-and-vermilion megaphone and two simple blank ungraduated laboratory glass chemistry flasks filled with glowing marigold-yellow and vermilion-orange liquid (no ticks, no labels). Framing the background through crisp graphic bands are Belgrade's sleek modern suspension bridge pylon, sweeping diagonal cables, and flat stylized riverbank building blocks over cerulean-teal halftone river ripples.
+
+Panel 3 (top-right panel): Winter travel disruption at Japan's Hokkaido airport during heavy snowfall. Viewed from inside a warm terminal lounge looking outward through tall slanted charcoal-framed panoramic glass windows, heavy stylized cream-and-teal halftone snowflakes swirl across a thick snow-draped tarmac where a sleek passenger jetliner sits grounded and completely blank (pure cream-and-charcoal silhouette, ZERO airline names, ZERO tail logos, ZERO registration numbers) beside a small glowing vermilion-orange snowplow roof beacon. Inside the warm marigold-lit foreground floor sit three neatly arranged rolled sleeping mats, folded cerulean-teal and vermilion blankets, two upright hard-shell rolling suitcases, and a single steaming blank paper tea cup.
+
+Panel 4 (bottom-middle panel): Respectful, symbolic economic still life representing halted international family remittances from the United States to Somalia. On the left rests a crisp blank cream envelope stacked beside a neat ribbon-tied bundle of completely blank plain marigold-yellow paper sheets (zero faces, zero digits, zero currency signs, zero stamps) on a dark charcoal counter behind a heavy geometric vermilion-orange steel padlock sealing the slot closed. Sweeping rightward across a subtle dashed halftone arc over cerulean-teal ocean waves is a visual gap leading to an arid sunlit terracotta-and-marigold Horn of Africa adobe courtyard doorway with a quiet traditional round cream-and-charcoal teapot sitting on a low wooden table. Dignified, symbolic, zero flags, zero text.
+
+Panel 5 (bottom-right wide horizontal panel): Electric indoor basketball Clásico climax inside Barcelona's Palau Blaugrana arena. Viewed from a thrilling low upward court angle under the arena's signature wide ribbed modernist concrete dome ceiling in charcoal-slate and cerulean-teal halftone, a classic pebbled vermilion-orange leather basketball arcs sharply downward and swishes through a clean vermilion metal hoop and crisp geometric white braided net mounted against a blank cream backboard outline (zero numbers, zero logos, zero shot clock). Across the steeply banked arena seating tiers sweeping behind the hoop, abstract geometric spectator silhouettes in cerulean-teal, charcoal, and marigold wave dozens of bright fluttering blank folded cream-white paper handkerchiefs in protest above sleek flat marigold hardwood court stripes.
+
+Museum-quality contemporary editorial Risograph printmaking aesthetic, sharp uniform off-white gutters cleanly framing all five staggered rectangular panels, vibrant cohesive ink registration.
+"""
+
+[[story]]
+headline = "Beau Greaves becomes first woman to reach PDC World Darts last 16"
+summary = "The 22-year-old English star rallied from 2-1 down to beat Jack Drayton 4-2 at London's Alexandra Palace on December 27, hitting double four at 9:57 p.m. to become the first woman to win three matches at the PDC World Darts Championship. The historic run guarantees £60,000 in prize money and sets up a fourth-round clash against former world champion Rob Cross."
+visual = "In the tall left vertical panel, three feathered steel-tip darts cluster tightly on an unnumbered bristle dartboard illuminated by marigold bursts beneath Alexandra Palace's arched rose-window facade and diagonal stage spotlights."
+source_name = "The Guardian"
+source_url = "https://www.theguardian.com/sport/2026/dec/27/beau-graves-jack-drayton-luke-littler-pdc-world-championship-darts-history"
+
+[[story]]
+headline = "Student-backed professor Radomir Saičić wins Serbia's presidential vote"
+summary = "Chemistry professor Radomir Saičić, endorsed by the student-led Student List movement, won Serbia's December 27 presidential election with 82.87% of votes counted after 56% of polling stations reported (with pollster Crta projecting 83.7%), Reuters reported. Former President Aleksandar Vučić's Serbian Progressive Party boycotted the ballot amid 33.2% turnout, weeks after a deadly December 12 blast at a munitions plant in Barič."
+visual = "In the top-middle wide panel, a translucent teal glass ballot box brimming with blank folded ballots sits beside a vermilion megaphone and two ungraduated chemistry flasks before Belgrade's cable-stayed suspension bridge and riverbank skyline."
+source_name = "The Korea Herald"
+source_url = "https://www.koreaherald.com/article/10981665"
+
+[[story]]
+headline = "Heavy snowfall strands 3,900 overnight at Hokkaido's New Chitose Airport"
+summary = "Around 3,900 travelers slept inside Sapporo's New Chitose Airport terminal on Japan's northern island of Hokkaido after heavy snowfall disrupted travel, the airport operator announced on December 27. The storm forced 162 flight cancellations on December 26, suspended Hokkaido Railway services to and from Sapporo Station, and temporarily halted incoming flights for roughly four hours as staff distributed bedding overnight."
+visual = "In the top-right panel, panoramic terminal windows frame a blank grounded passenger jetliner and a glowing snowplow beacon in swirling halftone snow, above a rolled mat, folded teal and vermilion blankets, a steaming tea cup, and two upright suitcases."
+source_name = "The Straits Times"
+source_url = "https://www.straitstimes.com/asia/east-asia/3900-stranded-overnight-at-hokkaido-airport-after-heavy-snowfall"
+
+[[story]]
+headline = "Trump vows executive order banning U.S. remittances to Somalia"
+summary = "President Donald Trump announced on December 27 that he will issue an executive order prohibiting Somali immigrants in the United States from sending remittances home, claiming without evidence that transfers 'routinely wind up in the hands of criminals, terrorists, and radical jihadists.' The move follows his administration's court-paused effort a week earlier to deport more than 4,000 Somali refugees; the IMF projects Somalia will receive $2.8 billion in remittances in 2026, roughly 20% of its GDP."
+visual = "In the bottom-middle panel, a blank envelope and ribbon-tied paper bundle rest behind a locked vermilion steel padlock on a counter, separated across a dashed ocean arc from a sunlit adobe doorway and quiet teapot on a wooden table."
+source_name = "The Hill"
+source_url = "https://thehill.com/homenews/ap/ap-international/ap-trump-targets-somali-remittances-in-new-national-security-move/"
+
+[[story]]
+headline = "Real Madrid sweeps Barcelona 107-89 in historic Liga Endesa Clásico"
+summary = "Real Madrid stayed unbeaten at 14-0 on December 27 with a commanding 107-89 victory over archrival Barça at the Palau Blaugrana, mathematically clinching the Liga Endesa first-half title. Guard Sergio Llull scored 18 points in Madrid's highest-scoring Liga Endesa Clásico and first Christmas-week win at the Palau in 41 years, as frustrated home fans waved white handkerchiefs in a traditional pañolada protest."
+visual = "In the bottom-right wide panel, a vermilion basketball arcs toward an unnumbered cream backboard and white braided net beneath the Palau Blaugrana's ribbed dome ceiling while cheering stands wave fluttering white paper handkerchiefs."
+source_name = "ACB.com"
+source_url = "https://acb.com/es/liga/noticias/el-real-madrid-engrandece-su-liderato-con-una-exhibicion-en-el-clasico-89-107-146786"
