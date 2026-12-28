@@ -83,6 +83,14 @@ class BrowserReport:
         return {c.id: c for c in self.checks}
 
 
+def _playwright_installed():
+    try:
+        import playwright.sync_api  # noqa: F401
+    except ImportError:
+        return False
+    return True
+
+
 def _launch_problem():
     """None when Chromium starts; otherwise the error, first line only."""
     from playwright.sync_api import Error as PlaywrightError, sync_playwright
@@ -111,9 +119,7 @@ def ensure_browser(on_install=None):
     Returns None when the browser is ready, otherwise a problem that ends with
     INSTALL_HINT. on_install() is called just before installing.
     """
-    try:
-        import playwright.sync_api  # noqa: F401
-    except ImportError:
+    if not _playwright_installed():
         return f'Playwright is not installed; {INSTALL_HINT}'
     problem = _launch_problem()
     if problem and "Executable doesn't exist" in problem:

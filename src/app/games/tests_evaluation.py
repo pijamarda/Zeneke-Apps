@@ -487,6 +487,17 @@ class BrowserSetupCommandTests(EvaluateCommandFixture):
 
 
 class EnsureBrowserTests(SimpleTestCase):
+    def setUp(self):
+        installed = mock.patch.object(browser_checks, '_playwright_installed', return_value=True)
+        installed.start()
+        self.addCleanup(installed.stop)
+
+    def test_missing_playwright_gives_the_hint(self):
+        with mock.patch.object(browser_checks, '_playwright_installed', return_value=False), \
+                mock.patch.object(browser_checks, '_launch_problem') as launch:
+            self.assertIn('Playwright is not installed', browser_checks.ensure_browser())
+        launch.assert_not_called()
+
     def test_ready_browser_installs_nothing(self):
         with mock.patch.object(browser_checks, '_launch_problem', return_value=None), \
                 mock.patch.object(browser_checks, '_install_chromium') as install:
