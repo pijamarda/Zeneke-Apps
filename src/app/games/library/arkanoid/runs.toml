@@ -9,27 +9,42 @@ vendor = "anthropic"       # results go to arkanoid/<vendor>/<slug>/
 max_output_tokens = 64000  # same output cap for every run, for fair numbers
 timeout_minutes = 45       # a run that takes longer is stopped and fails
 
-# Batch b1: no result yet (claude-opus-5 has a meta.toml but no index.html)
+# Same batch names as pacman and lunar-lander, so one command covers every game.
+# Batch b2: Sonnet (only the newest has no result here)
+[[run]]
+model = "claude-sonnet-5-6"
+slug = "claude-sonnet-5-6"
+name = "Sonnet 5.6"
+batch = "b2"
+
+
+# Batch b4: Opus 5.x (only the newest has no result here)
+[[run]]
+model = "claude-opus-5-6"
+slug = "claude-opus-5-6"
+name = "Opus 5.6"
+batch = "b4"
+
+
+# Batch done: already have a result (skipped unless --force)
 [[run]]
 model = "claude-haiku-4-5"
 slug = "claude-haiku-4-5"
 name = "Haiku 4.5"
-batch = "b1"
+batch = "done"
 
 [[run]]
 model = "claude-opus-5-5"
 slug = "claude-opus-5-5"
 name = "Opus 5.5"
-batch = "b1"
+batch = "done"
 
 [[run]]
 model = "claude-opus-5"
 slug = "claude-opus-5"
 name = "Opus 5"
-batch = "b1"
+batch = "done"
 
-
-# Batch done: already have a result (skipped unless --force)
 [[run]]
 model = "claude-haiku-5-5"
 slug = "claude-haiku-5-5"
@@ -94,14 +109,24 @@ batch = "fable"
 
 # Gemini through the Antigravity CLI (agy), on the Google AI Pro plan.
 # The effort is part of the id (from `agy models`). Batches go by effort, so
-# each one compares the three Gemini 4 models at the same level; medium and
-# xhigh can be added later if low and high turn out to differ. Folder names
+# each one compares the Gemini models at the same level; medium and xhigh
+# can be added later if low and high turn out to differ. Folder names
 # follow the same rule, no dots. agy has no output cap, so max_output_tokens
 # does not apply to these runs. Not listed on purpose: the Orchestrator
 # models (they hand work to sub-agents) and the Claude models agy offers
 # (those run through claude above).
+# Gemini Helium (Hydrogen's successor, out 2026-12-18) has no "4" in its id;
+# check `agy models` and fix the helium ids below if they differ.
 
-# Batch g-low: Gemini 4 at Low effort
+# Batch g-low: Gemini at Low effort
+[[run]]
+runner = "agy"
+vendor = "google"
+model = "gemini-helium-low"
+slug = "gemini-helium-low"
+name = "Gemini Helium (Low)"
+batch = "g-low"
+
 [[run]]
 runner = "agy"
 vendor = "google"
@@ -127,7 +152,15 @@ name = "Gemini 4 Carbon (Low)"
 batch = "g-low"
 
 
-# Batch g-high: Gemini 4 at High effort
+# Batch g-high: Gemini at High effort
+[[run]]
+runner = "agy"
+vendor = "google"
+model = "gemini-helium-high"
+slug = "gemini-helium-high"
+name = "Gemini Helium (High)"
+batch = "g-high"
+
 [[run]]
 runner = "agy"
 vendor = "google"

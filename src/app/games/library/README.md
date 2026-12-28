@@ -94,7 +94,7 @@ What each run does:
 
 ### Gemini runs (agy)
 
-A `[[run]]` with `runner = "agy"` and `vendor = "google"` runs `agy -p` instead (see the `g-low` and `g-high` batches in each `runs.toml`: Hydrogen, Neon and Carbon at one effort level each). Check the model ids with `agy models` first: they include the effort (`gemini-4-hydrogen-high`) and depend on the account. Use `--agy-bin` or `GAMES_AGY_BIN` if `agy` is not on your `PATH`.
+A `[[run]]` with `runner = "agy"` and `vendor = "google"` runs `agy -p` instead (see the `g-low` and `g-high` batches in each `runs.toml`: Helium, Hydrogen, Neon and Carbon at one effort level each). Check the model ids with `agy models` first: they include the effort (`gemini-4-hydrogen-high`) and depend on the account. Use `--agy-bin` or `GAMES_AGY_BIN` if `agy` is not on your `PATH`.
 
 `agy` can't be isolated as tightly as Claude Code, so it differs in a few ways:
 
