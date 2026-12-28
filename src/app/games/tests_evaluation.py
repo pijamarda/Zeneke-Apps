@@ -329,6 +329,9 @@ class EvaluateCommandFixture(JudgeFixture):
         browser = mock.patch.object(browser_checks, 'run_browser_checks', side_effect=fake_browser_report)
         browser.start()
         self.addCleanup(browser.stop)
+        ready = mock.patch.object(browser_checks, 'ensure_browser', return_value=None)
+        self.ensure_browser = ready.start()
+        self.addCleanup(ready.stop)
 
     def call(self, *args, expect_error=False):
         out = io.StringIO()
@@ -441,6 +444,88 @@ class PlayTestsCommandTests(EvaluateCommandFixture):
         result = library.get_game('tetris').result('anthropic', 'model-a')
         # A metric is a measurement, so it shows even without the judge (rules_met does not).
         self.assertEqual([(m.label, m.value, m.total) for m in result.metrics], [('Autopilot', 7, 10)])
+
+
+class BrowserSetupCommandTests(EvaluateCommandFixture):
+    """The browser is checked (and installed) first; without it nothing is evaluated."""
+
+    def test_browser_is_checked_before_anything_runs(self):
+        self.set_judge(self.judge_step(verdict_json(10)))
+        self.call('--only', 'anthropic/model-a')
+        self.ensure_browser.assert_called_once()
+        self.assertTrue((self.ok / 'evaluation.toml').exists())
+
+    def test_missing_browser_stops_before_the_judge(self):
+        self.ensure_browser.return_value = 'the browser cannot start (boom); install the browser checks once'
+        self.set_judge(self.judge_step(verdict_json(10)))
+        _, err = self.call(expect_error=True)
+        self.assertIn('the browser cannot start (boom)', err)
+        self.assertIn('--no-browser', err)
+        self.assertFalse((self.ok / 'evaluation.toml').exists())
+        self.assertFalse((self.broken / 'evaluation.toml').exists())
+        self.assertEqual(self.records(), [])
+        browser_checks.run_browser_checks.assert_not_called()
+
+    def test_no_browser_evaluates_as_before(self):
+        self.ensure_browser.return_value = 'the browser cannot start'
+        self.call('--no-browser', '--no-judge', '--only', 'anthropic/model-a')
+        self.ensure_browser.assert_not_called()
+        browser_checks.run_browser_checks.assert_not_called()
+        checks = {c['id']: c['status'] for c in self.evaluation(self.ok)['check']}
+        self.assertEqual(checks['smoke.loads'], 'skip')
+        self.assertEqual(checks['play.hook_shape'], 'skip')
+        self.assertFalse((self.ok / 'screenshot.png').exists())
+
+    def test_only_failure_records_need_no_browser(self):
+        self.ensure_browser.return_value = 'the browser cannot start'
+        self.call('--only', 'anthropic/model-b')
+        self.ensure_browser.assert_not_called()
+
+    def test_screenshots_only_refuses_no_browser(self):
+        _, err = self.call('--screenshots-only', '--no-browser', expect_error=True)
+        self.assertIn('needs the browser', err)
+
+
+class EnsureBrowserTests(SimpleTestCase):
+    def setUp(self):
+        installed = mock.patch.object(browser_checks, '_playwright_installed', return_value=True)
+        installed.start()
+        self.addCleanup(installed.stop)
+
+    def test_missing_playwright_gives_the_hint(self):
+        with mock.patch.object(browser_checks, '_playwright_installed', return_value=False), \
+                mock.patch.object(browser_checks, '_launch_problem') as launch:
+            self.assertIn('Playwright is not installed', browser_checks.ensure_browser())
+        launch.assert_not_called()
+
+    def test_ready_browser_installs_nothing(self):
+        with mock.patch.object(browser_checks, '_launch_problem', return_value=None), \
+                mock.patch.object(browser_checks, '_install_chromium') as install:
+            self.assertIsNone(browser_checks.ensure_browser())
+        install.assert_not_called()
+
+    def test_missing_chromium_is_installed_once(self):
+        missing = "BrowserType.launch: Executable doesn't exist at /x/chrome"
+        announced = []
+        with mock.patch.object(browser_checks, '_launch_problem', side_effect=[missing, None]), \
+                mock.patch.object(browser_checks, '_install_chromium', return_value=True) as install:
+            self.assertIsNone(browser_checks.ensure_browser(on_install=lambda: announced.append(1)))
+        install.assert_called_once()
+        self.assertEqual(announced, [1])
+
+    def test_failed_install_gives_the_hint(self):
+        missing = "BrowserType.launch: Executable doesn't exist at /x/chrome"
+        with mock.patch.object(browser_checks, '_launch_problem', return_value=missing), \
+                mock.patch.object(browser_checks, '_install_chromium', return_value=False):
+            problem = browser_checks.ensure_browser()
+        self.assertIn("Executable doesn't exist", problem)
+        self.assertIn('playwright install chromium', problem)
+
+    def test_other_launch_errors_are_not_installed_over(self):
+        with mock.patch.object(browser_checks, '_launch_problem', return_value='missing libnss3'), \
+                mock.patch.object(browser_checks, '_install_chromium') as install:
+            self.assertIn('missing libnss3', browser_checks.ensure_browser())
+        install.assert_not_called()
 
 
 class ScreenshotTests(EvaluateCommandFixture):

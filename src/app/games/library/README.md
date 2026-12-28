@@ -115,14 +115,16 @@ After a batch, run `evaluate_game_results` (below) to score the new results. The
 
 ### One-time setup
 
-The browser test uses [Playwright](https://playwright.dev/python/). Playwright sits in a separate `eval` dependency group, so the production image and CI never install it. Install it and its headless Chromium once (from `src/app`):
+The browser test uses [Playwright](https://playwright.dev/python/). Playwright sits in a separate `eval` dependency group, so the production image and CI never install it. Run the command with `--group eval`, as in the examples below, and `uv` installs Playwright for you.
+
+Its headless Chromium lives in a cache on each computer (`~/.cache/ms-playwright` on Linux and WSL, `%LOCALAPPDATA%\ms-playwright` on Windows), not in the repo. The first time it is missing, the command downloads it by itself (about 150 MB, one time per computer) and says so. To do it by hand instead (from `src/app`):
 
 ```
 uv sync --project .. --group eval
 uv run --project .. --group eval playwright install chromium
 ```
 
-Without Playwright, the command still runs the static checks and the judge. It records the browser checks as skipped and says how to install it.
+If the browser still can't start, the command stops before evaluating anything, so no judge run is paid for. To evaluate without the browser on purpose, pass `--no-browser`: only the static checks and the judge run, and the browser checks are recorded as skipped (no screenshot, no automatic outcome, no play-tests or metrics).
 
 ### Running it
 
