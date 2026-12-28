@@ -99,7 +99,7 @@ def checks(**statuses):
 
 class ShippedChecksTests(SimpleTestCase):
     def test_shipped_maps_load_within_each_games_rules(self):
-        for slug in ('arkanoid', 'pacman'):
+        for slug in ('arkanoid', 'pacman', 'lunar-lander'):
             with self.subTest(game=slug):
                 game = library.get_game(slug)
                 mapping = evaluation.load_rule_map(game.path, game.rules_total)
@@ -107,6 +107,10 @@ class ShippedChecksTests(SimpleTestCase):
                 self.assertTrue(all(1 <= n <= game.rules_total for n in mapping.values()))
         pacman = library.get_game('pacman')
         self.assertEqual(evaluation.load_rule_map(pacman.path, pacman.rules_total)['play.hook_shape'], 25)
+        lander = library.get_game('lunar-lander')
+        mapping = evaluation.load_rule_map(lander.path, lander.rules_total)
+        self.assertEqual((mapping['play.lander_autopilot'], mapping['play.lander_hook']), (22, 26))
+        evaluation.check_play_tests(lander.path, lander.play_tests)
 
 
 class MergeTests(SimpleTestCase):
@@ -168,6 +172,15 @@ class EvaluationFileTests(SimpleTestCase):
         self.assertEqual(data['check'][0]['id'], 'static.no_storage')
         self.assertTrue(evaluation.is_evaluated(self.dir, 1))
         self.assertFalse(evaluation.is_evaluated(self.dir, 2))
+
+    def test_metrics_are_written(self):
+        ev = evaluation.Evaluation(prompt_version=1, rules_total=1,
+                                   verdicts=[evaluation.RuleVerdict(1, True, 'play', 'ok')],
+                                   metrics=[evaluation.Metric('autopilot', 'Autopilot', 7, 10)])
+        evaluation.write_evaluation(self.dir, ev)
+        data = tomllib.loads((self.dir / 'evaluation.toml').read_text())
+        self.assertEqual(data['metric'], [{'id': 'autopilot', 'label': 'Autopilot', 'value': 7, 'total': 10}])
+        self.assertEqual(data['rules_met'], 1)
 
     def test_failure_verdicts(self):
         verdicts = evaluation.failure_verdicts(3, 'output_limit', 'exceeded the 64000 output token maximum')
@@ -394,6 +407,40 @@ class EvaluateCommandTests(EvaluateCommandFixture):
                 call_command('evaluate_game_results', game, stdout=io.StringIO())
         (self.root / 'tetris' / 'checks.toml').write_text('[rules]\n"static.nope" = 2\n')
         self.assertIn('unknown check', self.call(expect_error=True)[1])
+
+
+class PlayTestsCommandTests(EvaluateCommandFixture):
+    """play_tests in game.toml picks the suite, and the suite's metrics are written."""
+
+    def set_play_tests(self, name):
+        info = self.root / 'tetris' / 'game.toml'
+        info.write_text(info.read_text() + f'play_tests = "{name}"\n')
+
+    def test_unknown_suite_stops_with_the_file(self):
+        self.set_play_tests('tetris')
+        _, err = self.call('--no-judge', expect_error=True)
+        self.assertIn('game.toml: unknown play_tests "tetris"', err)
+        self.assertFalse((self.ok / 'evaluation.toml').exists())
+
+    def test_default_suite_is_gamestate(self):
+        self.call('--no-judge', '--only', 'anthropic/model-a')
+        self.assertEqual(browser_checks.run_browser_checks.call_args.kwargs['play_tests'], 'gamestate')
+
+    def test_suite_and_metrics_reach_evaluation_toml(self):
+        self.set_play_tests('lander')
+
+        def report(*args, **kwargs):
+            r = fake_browser_report()
+            r.metrics.append(evaluation.Metric('autopilot', 'Autopilot', 7, 10))
+            return r
+
+        browser_checks.run_browser_checks.side_effect = report
+        self.call('--no-judge', '--only', 'anthropic/model-a')
+        self.assertEqual(browser_checks.run_browser_checks.call_args.kwargs['play_tests'], 'lander')
+        self.assertEqual(self.evaluation(self.ok)['metric'][0]['value'], 7)
+        result = library.get_game('tetris').result('anthropic', 'model-a')
+        # A metric is a measurement, so it shows even without the judge (rules_met does not).
+        self.assertEqual([(m.label, m.value, m.total) for m in result.metrics], [('Autopilot', 7, 10)])
 
 
 class ScreenshotTests(EvaluateCommandFixture):

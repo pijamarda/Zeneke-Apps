@@ -1,0 +1,20 @@
+# Which automatic checks cover which numbered rule of prompt.md (see games/evaluation.py
+# and games/lander_checks.py). Update it in the same commit when the prompt's rule numbers change.
+# A failed check fails its rule; rules no check settles are decided by the AI judge.
+
+[rules]
+"static.no_external" = 1          # one self-contained file, no external resources
+"static.no_storage" = 2           # no localStorage, sessionStorage, cookies or IndexedDB
+"static.canvas" = 4               # draws on a canvas
+"play.lander_thrust_key" = 5      # holding Up fires the engine
+"play.pause" = 6                  # P pauses
+"play.lander_physics" = 9         # gravity, thrust, rotation and tilt limit, to the number
+"play.lander_fuel" = 10           # fuel 1000, 10 per second, nothing at 0
+"play.lander_terrain" = 11        # seeded terrain across the world
+"play.lander_pads" = 12           # 3 flat pads, 20/35/60 m, x5/x3/x2
+"play.lander_start" = 13          # the round's start
+"play.lander_landing" = 15        # landing limits
+"play.start_to_playing" = 18      # a start screen comes first
+"play.lander_autopilot" = 22      # the autopilot lands at least 8 of 10 hidden seeds
+"static.web_audio" = 23           # Web Audio sound effects
+"play.lander_hook" = 26           # window.lander in the exact shape asked for

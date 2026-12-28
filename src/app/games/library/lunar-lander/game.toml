@@ -1,0 +1,7 @@
+# Game facts. Bump prompt_version whenever prompt.md changes.
+name = "Lunar Lander"
+prompt_version = 1
+rules_total = 26
+# Which play-tests the evaluator runs (see games/browser_checks.py).
+# "lander" drives the game through window.lander; without this key it is "gamestate".
+play_tests = "lander"

@@ -261,6 +261,34 @@ class FailureAndEvaluationTests(LibraryFixture):
         self.assertContains(page, '~$2.12')
         self.assertContains(page, 'estimado a partir de los tokens de salida')
 
+    def test_metrics_show_on_card_and_result_page(self):
+        folder = self.add_result('tetris', 'anthropic', 'lander', meta='name = "L"\nprompt_version = 1\n')
+        (folder / 'evaluation.toml').write_text(EVALUATION + (
+            '\n[[metric]]\nid = "autopilot"\nlabel = "Autopilot"\nvalue = 7\ntotal = 10\n'
+            '\n[[metric]]\nid = "broken"\nlabel = "Broken"\nvalue = 12\ntotal = 10\n'
+            '\n[[metric]]\nid = "nolabel"\nvalue = 1\ntotal = 2\n'))
+        with self.assertLogs('games.library', level='WARNING') as logs:
+            result = library.get_game('tetris').result('anthropic', 'lander')
+        self.assertEqual([(m.id, m.label, m.value, m.total) for m in result.metrics],
+                         [('autopilot', 'Autopilot', 7, 10)])
+        self.assertEqual(len(logs.records), 2)
+        card = self.client.get(reverse('games:game', args=['tetris']))
+        self.assertContains(card, 'Autopilot 7/10')
+        self.assertNotContains(card, 'Broken')
+        page = self.client.get(reverse('games:result', args=['tetris', 'anthropic', 'lander']))
+        self.assertContains(page, '<dt class="col-sm-3">Autopilot</dt>', html=False)
+        self.assertContains(page, '7/10')
+
+    def test_no_metrics_no_badge(self):
+        folder = self.add_result('tetris', 'anthropic', 'auto', meta='name = "Auto"\nprompt_version = 1\n')
+        (folder / 'evaluation.toml').write_text(EVALUATION)
+        self.assertEqual(library.get_game('tetris').result('anthropic', 'auto').metrics, [])
+        self.assertNotContains(self.client.get(reverse('games:game', args=['tetris'])), 'bi-robot')
+
+    def test_shipped_pacman_cards_have_no_metric_badges(self):
+        with self.settings(GAMES_LIBRARY_DIR=Path(settings.BASE_DIR) / 'games' / 'library'):
+            self.assertNotContains(self.client.get('/games/pacman/'), 'bi-robot')
+
     def test_evaluation_for_another_prompt_version_is_ignored(self):
         folder = self.add_result('tetris', 'anthropic', 'old', meta='name = "Old"\nprompt_version = 2\n')
         (folder / 'evaluation.toml').write_text(EVALUATION)
@@ -486,6 +514,30 @@ class ShippedLibraryTests(SimpleTestCase):
         response = self.client.get('/games/pacman/')
         self.assertContains(response, 'v1')
         self.assertContains(response, '25. Expose the live game state as window.gameState')
+
+    def test_lander_prompt_v1(self):
+        game = library.get_game('lunar-lander')
+        self.assertIsNotNone(game)
+        self.assertIn('lunar-lander', [g.slug for g in library.list_games()])
+        self.assertEqual(game.name, 'Lunar Lander')
+        self.assertEqual(game.prompt_version, 1)
+        self.assertEqual(game.rules_total, 26)
+        self.assertEqual(game.play_tests, 'lander')
+        numbers = [int(n) for n in re.findall(r'^(\d+)\. ', game.prompt, flags=re.MULTILINE)]
+        self.assertEqual(numbers, list(range(1, 27)))
+        self.assertIn('ONE self-contained HTML file', game.prompt)
+        self.assertIn('Do not use localStorage', game.prompt)
+        for name in ('window.lander', 'reset(seed)', 'place(', 'step(ticks, input)', 'setAutopilot(on)', 'state()'):
+            self.assertIn(name, game.prompt)
+
+    def test_lander_page_after_deploy(self):
+        response = self.client.get('/games/lunar-lander/')
+        self.assertContains(response, 'v1')
+        self.assertContains(response, '26. Expose window.lander')
+
+    def test_older_games_keep_the_gamestate_play_tests(self):
+        self.assertEqual(library.get_game('pacman').play_tests, 'gamestate')
+        self.assertEqual(library.get_game('arkanoid').play_tests, 'gamestate')
 
 
 PNG = b'\x89PNG\r\n\x1a\n' + b'picture'

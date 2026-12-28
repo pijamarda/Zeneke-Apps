@@ -191,6 +191,17 @@ class ConfigTests(SimpleTestCase):
         self.assertTrue(fable)
         self.assertTrue(all(r.batch == 'fable' for r in runs if r.model.startswith('claude-fable')))
 
+    def test_shipped_lander_runs_match_pacman(self):
+        library_dir = Path(settings.BASE_DIR) / 'games' / 'library'
+        runs = runner.load_runs(library_dir / 'lunar-lander')
+        pacman = runner.load_runs(library_dir / 'pacman')
+        self.assertEqual([(r.model, r.slug, r.runner, r.vendor, r.batch) for r in runs],
+                         [(r.model, r.slug, r.runner, r.vendor, r.batch) for r in pacman])
+        for batch in ('b1', 'b2', 'b3', 'b4'):
+            models = [r.model for r in runner.select_runs(runs, batch=batch)]
+            self.assertTrue(models, batch)
+            self.assertFalse([m for m in models if m.startswith('claude-fable')], batch)
+
 
 class ClaudeCommandTests(SimpleTestCase):
     def test_command_line_and_env(self):
