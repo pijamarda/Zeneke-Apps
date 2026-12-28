@@ -48,6 +48,8 @@ class Command(BaseCommand):
                             help='run only the automatic checks; rules they do not settle stay unknown')
         parser.add_argument('--screenshots-only', action='store_true',
                             help='only save each result\'s start-screen screenshot: no judge, no evaluation.toml')
+        parser.add_argument('--no-browser', action='store_true',
+                            help='skip the browser checks (smoke test, play-tests, screenshot) on purpose')
         parser.add_argument('--judge-model', default=judge.JUDGE_MODEL,
                             help=f'model for the AI judge (default: {judge.JUDGE_MODEL})')
         parser.add_argument('--judge-timeout', type=float, default=judge.JUDGE_TIMEOUT_MINUTES,
@@ -56,8 +58,8 @@ class Command(BaseCommand):
                             help='claude executable (default: claude, or $GAMES_CLAUDE_BIN)')
         parser.add_argument('--logs-dir', default=str(LOGS_DIR), help='where judge logs go')
 
-    def handle(self, *args, game, only, force, no_judge, screenshots_only, judge_model, judge_timeout, claude_bin,
-               logs_dir, **options):
+    def handle(self, *args, game, only, force, no_judge, screenshots_only, no_browser, judge_model, judge_timeout,
+               claude_bin, logs_dir, **options):
         game_obj = library.get_game(game) if library.is_slug(game) else None
         if game_obj is None:
             raise CommandError(f'no game "{game}" with a game.toml and prompt.md')
@@ -70,6 +72,10 @@ class Command(BaseCommand):
             results = [labels[label] for label in only]
         if not results:
             raise CommandError('no results to evaluate')
+        if screenshots_only and no_browser:
+            raise CommandError('--screenshots-only needs the browser; leave out --no-browser')
+        if not no_browser and any(r.has_game for r in results):
+            self.ensure_browser()
         if screenshots_only:
             return self.screenshots(results, force=force)
 
@@ -95,7 +101,7 @@ class Command(BaseCommand):
                 continue
             self.stdout.write(f'Evaluating {label}...')
             ev, error = self.evaluate(
-                game_obj, result, rule_map, no_judge=no_judge, judge_model=judge_model,
+                game_obj, result, rule_map, no_judge=no_judge, no_browser=no_browser, judge_model=judge_model,
                 judge_timeout=judge_timeout, judge_version=judge_version, claude_bin=claude_bin,
                 logs_dir=logs_dir, repo_root=repo_root, hints=hints)
             if error:
@@ -140,7 +146,16 @@ class Command(BaseCommand):
         if failures:
             raise CommandError(f'{failures} screenshot(s) could not be taken; see the messages above')
 
-    def evaluate(self, game, result, rule_map, *, no_judge, judge_model, judge_timeout, judge_version,
+    def ensure_browser(self):
+        """Stop with the install commands unless the browser starts (installing Chromium once)."""
+        def announce():
+            self.stdout.write('Chromium for the browser checks is missing; installing it (one time on this machine)...')
+            self.stdout.flush()
+        problem = browser_checks.ensure_browser(on_install=announce)
+        if problem:
+            raise CommandError(f'{problem}. Or pass --no-browser to evaluate without the browser checks.')
+
+    def evaluate(self, game, result, rule_map, *, no_judge, no_browser, judge_model, judge_timeout, judge_version,
                  claude_bin, logs_dir, repo_root, hints):
         """(Evaluation, None) or (None, error message)."""
         base = dict(prompt_version=game.prompt_version, rules_total=game.rules_total)
@@ -151,7 +166,10 @@ class Command(BaseCommand):
         html = result.game_file.read_bytes()
         checks = evaluation.static_checks(html.decode('utf-8', 'replace'))
         with tempfile.TemporaryDirectory(prefix='game-eval-') as shots_dir:
-            report = browser_checks.run_browser_checks(html, shots_dir, play_tests=game.play_tests)
+            if no_browser:
+                report = browser_checks.skipped_report(game.play_tests, 'skipped with --no-browser')
+            else:
+                report = browser_checks.run_browser_checks(html, shots_dir, play_tests=game.play_tests)
             if report.hint:
                 hints.add(report.hint)
             if report.cover_shot:

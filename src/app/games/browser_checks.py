@@ -83,6 +83,49 @@ class BrowserReport:
         return {c.id: c for c in self.checks}
 
 
+def _launch_problem():
+    """None when Chromium starts; otherwise the error, first line only."""
+    from playwright.sync_api import Error as PlaywrightError, sync_playwright
+    try:
+        with sync_playwright() as pw:
+            pw.chromium.launch().close()
+    except PlaywrightError as exc:
+        return str(exc).splitlines()[0]
+    return None
+
+
+def _install_chromium():
+    """Run `playwright install chromium` with this Python; True when it worked."""
+    import subprocess
+    import sys
+    try:
+        done = subprocess.run([sys.executable, '-m', 'playwright', 'install', 'chromium'], check=False)
+    except OSError:
+        return False
+    return done.returncode == 0
+
+
+def ensure_browser(on_install=None):
+    """Make sure the headless browser starts, installing Chromium once if it is missing.
+
+    Returns None when the browser is ready, otherwise a problem that ends with
+    INSTALL_HINT. on_install() is called just before installing.
+    """
+    try:
+        import playwright.sync_api  # noqa: F401
+    except ImportError:
+        return f'Playwright is not installed; {INSTALL_HINT}'
+    problem = _launch_problem()
+    if problem and "Executable doesn't exist" in problem:
+        if on_install:
+            on_install()
+        if _install_chromium():
+            problem = _launch_problem()
+    if problem:
+        return f'the browser cannot start ({problem}); {INSTALL_HINT}'
+    return None
+
+
 def suite_checks(play_tests):
     """The check ids a play-test suite reports."""
     if play_tests == 'lander':
@@ -100,6 +143,11 @@ def _run_suite(play_tests, browser, html, budget_seconds, report):
 
 def _skipped(ids, reason):
     return [CheckResult(i, SKIP, reason) for i in ids]
+
+
+def skipped_report(play_tests, reason):
+    """A report with every smoke and play check skipped, for runs without the browser."""
+    return BrowserReport(_skipped(SMOKE_CHECKS + suite_checks(play_tests), reason))
 
 
 def run_browser_checks(html, screenshots_dir, *, play_tests='gamestate', play_budget_seconds=60):
