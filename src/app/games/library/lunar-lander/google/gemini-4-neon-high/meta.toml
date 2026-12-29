@@ -1,0 +1,13 @@
+# Written by run_game_models. Fill in outcome, rules_met and note after playing it.
+name = "Gemini 4 Neon (High)"
+date = 2026-12-28
+prompt_version = 1
+runner = "agy"
+runner_version = "1.6.4"
+model = "gemini-4-neon-high"
+api_seconds = 544
+output_tokens = 79226
+turns = 1
+thinking_tokens = 51047
+timeout_minutes = 45
+delivery = "file"

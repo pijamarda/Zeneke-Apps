@@ -1,0 +1,583 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Selene Descent</title>
+<style>
+  html,body{margin:0;height:100%;background:#000;overflow:hidden}
+  body{display:flex;flex-direction:column;align-items:center;justify-content:center;font-family:monospace}
+  canvas{display:block;background:#04060c;touch-action:none}
+  #touch{display:none;gap:14px;margin-top:10px}
+  #touch button{width:96px;height:58px;font-size:24px;border:1px solid #6cf;background:#10203a;color:#fff;border-radius:10px;touch-action:none;user-select:none;-webkit-user-select:none}
+  #touch button:active{background:#2a4a7a}
+</style>
+</head>
+<body>
+<!--
+  SELENE DESCENT - an arcade lunar lander.
+  Controls:
+    Up / W ................ main engine (hold)
+    Left / A, Right / D ... rotate (hold)
+    P or Escape ........... pause
+    T ..................... autopilot on/off
+    M ..................... mute
+    Enter / Space / tap ... start or restart
+    Touch: on-screen Left, Engine, Right buttons
+-->
+<canvas id="game"></canvas>
+<div id="touch"><button id="bl">&#9664;</button><button id="bt">&#9650;</button><button id="br">&#9654;</button></div>
+<script>
+'use strict';
+
+// ---- constants ----------------------------------------------------------
+const W=800,H=600,WORLD_W=1000,BASE_K=0.8,DT=1/60;
+const GRAV=1.62,ENGINE=4.0,TURN=90,BURN=10,MAX_TILT=8,MAX_VY=2.0,MAX_VX=1.0;
+const GRID=5,NPTS=201;                       // terrain sample every 5 m
+const PAD_DEFS=[{w:20,m:5},{w:35,m:3},{w:60,m:2}];
+const PAD_COL={5:'#ff6b6b',3:'#ffd166',2:'#06d6a0'};
+const HULL=[[-4,-3],[4,-3],[4,3],[2,6],[-2,6],[-4,3]];
+const LEGS=[[[-3,-3],[-5,-5]],[[3,-3],[5,-5]]];
+const FEET=[[-5,-5],[5,-5]];
+const SAMPLES=[];                            // local points tested for terrain contact
+for(let lx=-4;lx<=4.001;lx+=0.5)for(let ly=-3;ly<=6.001;ly+=0.5)SAMPLES.push([lx,ly]);
+for(const [a,b] of LEGS)for(let t=0;t<=1.0001;t+=0.1)SAMPLES.push([a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t]);
+const EXT_PTS=[[-4,-3],[4,-3],[4,6],[-4,6],[-5,-5],[5,-5]];
+
+// ---- globals ------------------------------------------------------------
+const canvas=document.getElementById('game'), ctx=canvas.getContext('2d');
+const touchDev=('ontouchstart' in window)||navigator.maxTouchPoints>0;
+let TY=new Float64Array(NPTS), PADS=[];
+const S={screen:'start',tick:0,round:0,score:0,ships:0,fuel:0,x:500,y:650,vx:0,vy:0,angle:0,
+  outcome:null,pad:null,seed:0,rng:null,firing:false,phase:0,gain:0,lowWarned:false,lowPending:false};
+let testMode=false, autoOn=false, clock=0;
+const cam={z:1};
+const ap={acc:0};
+const PARTS=[];
+const STARS=[];
+{ const r=mulberry32(7); for(let i=0;i<160;i++) STARS.push({x:r()*W,y:r()*H,s:r()<0.2?2:1,a:0.3+r()*0.7,p:r()*6.28}); }
+const keys={thrust:false,left:false,right:false};
+const touch={thrust:false,left:false,right:false};
+
+// ---- helpers ------------------------------------------------------------
+function mulberry32(a){
+  return function(){
+    a|=0; a=a+0x6D2B79F5|0;
+    let t=Math.imul(a^a>>>15,1|a);
+    t=t+Math.imul(t^t>>>7,61|t)^t;
+    return ((t^t>>>14)>>>0)/4294967296;
+  };
+}
+function roundSeed(seed,r){ return r===1 ? seed : ((seed^Math.imul(r,0x9E3779B1))>>>0); }
+function clamp(v,a,b){ return v<a?a:(v>b?b:v); }
+function roundFuel(r){ return Math.max(500,1000-100*(r-1)); }
+function toWorld(lx,ly,x,y,a){
+  const r=a*Math.PI/180, s=Math.sin(r), c=Math.cos(r);
+  return [x+lx*c+ly*s, y-lx*s+ly*c];
+}
+function groundAt(x){
+  x=clamp(x,0,WORLD_W);
+  const f=x/GRID; let i=Math.floor(f); if(i>NPTS-2) i=NPTS-2;
+  return TY[i]+(TY[i+1]-TY[i])*(f-i);
+}
+function maxGround(lo,hi){
+  let m=-1e9;
+  const i0=Math.max(0,Math.floor(lo/GRID)), i1=Math.min(NPTS-1,Math.ceil(hi/GRID));
+  for(let i=i0;i<=i1;i++) m=Math.max(m,TY[i]);
+  return m;
+}
+function touchesGround(x,y,a){
+  const r=a*Math.PI/180, s=Math.sin(r), c=Math.cos(r);
+  for(const [lx,ly] of SAMPLES){
+    const wx=x+lx*c+ly*s, wy=y-lx*s+ly*c;
+    if(wy<=groundAt(wx)) return true;
+  }
+  return false;
+}
+function shapeExtent(a){
+  let m=0;
+  for(const [lx,ly] of EXT_PTS) m=Math.max(m,Math.abs(toWorld(lx,ly,0,0,a)[0]));
+  return m;
+}
+
+// ---- world generation ---------------------------------------------------
+function buildWorld(rng){
+  const ys=new Float64Array(NPTS);
+  let y=150;
+  for(let i=0;i<NPTS;i++){
+    y+=(rng()-0.5)*26;
+    if(rng()<0.08) y+=(rng()-0.5)*50;
+    y+=(150-y)*0.04;
+    y=clamp(y,20,350);
+    ys[i]=y;
+  }
+  const pads=[];
+  for(const d of [...PAD_DEFS].sort((a,b)=>b.w-a.w)){
+    let x1=-1;
+    for(let tries=0;tries<400&&x1<0;tries++){
+      const c=5*Math.round((30+rng()*(940-d.w))/5);
+      if(pads.every(p=>c+d.w+40<=p.x1||p.x2+40<=c)) x1=c;
+    }
+    if(x1<0) x1=[120,460,800][pads.length];
+    const py=Math.round(60+rng()*200);
+    pads.push({x1,x2:x1+d.w,y:py,w:d.w,multiplier:d.m});
+  }
+  pads.sort((a,b)=>a.x1-b.x1);
+  for(const p of pads)
+    for(let i=0;i<NPTS;i++){ const x=i*GRID; if(x>=p.x1&&x<=p.x2) ys[i]=p.y; }
+  return {ys,pads};
+}
+
+// ---- game flow ----------------------------------------------------------
+function startRound(){
+  S.rng=mulberry32(roundSeed(S.seed,S.round));
+  const w=buildWorld(S.rng);
+  TY=w.ys; PADS=w.pads;
+  spawnShip();
+}
+function spawnShip(){
+  const r=S.rng;
+  S.x=200+r()*600; S.y=650; S.vx=-15+r()*30; S.vy=0; S.angle=0;
+  S.fuel=roundFuel(S.round); S.outcome=null; S.pad=null; S.firing=false;
+  S.phase=0; S.gain=0; S.lowWarned=false; S.lowPending=false;
+  S.screen='playing'; ap.acc=0;
+}
+function beginGame(seed){
+  S.seed=seed|0; S.score=0; S.ships=3; S.round=1; S.tick=0; PARTS.length=0;
+  startRound();
+}
+function startNew(){
+  testMode=false;
+  beginGame(Math.floor(Math.random()*2147483647));
+}
+function advancePhase(){
+  if(S.screen==='landed'){ S.round++; startRound(); }
+  else if(S.screen==='crashed'){ spawnShip(); }
+}
+function togglePause(){
+  if(S.screen==='playing') S.screen='paused';
+  else if(S.screen==='paused') S.screen='playing';
+}
+
+// ---- physics ------------------------------------------------------------
+function simTick(inp){
+  if(S.outcome) return;
+  S.tick++;
+  // (a) rotate
+  const rot=(inp.right?1:0)-(inp.left?1:0);
+  S.angle=clamp(S.angle+rot*TURN*DT,-90,90);
+  // (b) velocity
+  let ax=0, ay=-GRAV;
+  const fire=!!inp.thrust && S.fuel>0;
+  S.firing=fire;
+  if(fire){
+    S.fuel=Math.max(0,S.fuel-BURN*DT);
+    const r=S.angle*Math.PI/180;
+    ax+=ENGINE*Math.sin(r); ay+=ENGINE*Math.cos(r);
+  }
+  if(!S.lowWarned && S.fuel<100){ S.lowWarned=true; S.lowPending=true; }
+  S.vx+=ax*DT; S.vy+=ay*DT;
+  // (c) position
+  S.x+=S.vx*DT; S.y+=S.vy*DT;
+  // world side edges
+  const ext=shapeExtent(S.angle);
+  if(S.x<ext){ S.x=ext; if(S.vx<0) S.vx=0; }
+  if(S.x>WORLD_W-ext){ S.x=WORLD_W-ext; if(S.vx>0) S.vx=0; }
+  // contact
+  if(touchesGround(S.x,S.y,S.angle)) resolveContact();
+}
+function resolveContact(){
+  const feet=FEET.map(([lx,ly])=>toWorld(lx,ly,S.x,S.y,S.angle));
+  let pad=-1;
+  PADS.forEach((p,i)=>{ if(feet.every(f=>f[0]>=p.x1&&f[0]<=p.x2)) pad=i; });
+  const ok=pad>=0 && Math.abs(S.vy)<=MAX_VY && Math.abs(S.vx)<=MAX_VX && Math.abs(S.angle)<=MAX_TILT;
+  if(ok){
+    S.gain=Math.round(50*PADS[pad].multiplier+S.fuel/10);
+    S.score+=S.gain;
+    setOutcome('landed',pad);
+  } else setOutcome('crashed',null);
+}
+function setOutcome(kind,pad){
+  S.outcome=kind; S.pad=pad; S.firing=false;
+  if(kind==='landed'){
+    S.screen='landed'; S.phase=3; sfx.land();
+  } else {
+    S.ships--; boom(S.x,S.y); sfx.boom();
+    if(S.ships<=0){ S.screen='gameover'; }
+    else { S.screen='crashed'; S.phase=2.5; }
+  }
+}
+
+// ---- autopilot: uses only the three controls ----------------------------
+function autopilot(){
+  let p=PADS[0];
+  for(const q of PADS) if(q.w>p.w) p=q;
+  const x=S.x,y=S.y,vx=S.vx,vy=S.vy;
+  const tx=(p.x1+p.x2)/2, dx=tx-x;
+  const vxd=clamp(0.2*dx,-15,15);
+  const inside=Math.abs(dx)<=p.w/2-6;
+  let yT;
+  if(inside) yT=p.y+3;                        // aim slightly below feet level
+  else{
+    const lo=Math.min(x,x+3*vx,tx)-8, hi=Math.max(x,x+3*vx,tx)+8;
+    yT=Math.max(maxGround(lo,hi)+15,p.y+10+0.5*Math.abs(dx));
+  }
+  const vyd=clamp(0.35*(yT-y),-(1+Math.sqrt(Math.max(0,y-p.y-5))),15);
+  const Tx=0.6*(vxd-vx), Ty=0.6*(vyd-vy)+GRAV, m=Math.hypot(Tx,Ty);
+  let tD=0;
+  if(Ty>0.05) tD=clamp(Math.atan2(Tx,Ty)*180/Math.PI,-75,75);
+  const err=tD-S.angle;
+  let thrust=false;
+  if(Ty>0.05 && Math.abs(err)<20 && S.fuel>0){
+    ap.acc=Math.min(1,ap.acc+Math.min(1,m/ENGINE));
+    if(ap.acc>=1){ thrust=true; ap.acc-=1; }
+  } else ap.acc=0;
+  return {thrust, left:err<-1, right:err>1};
+}
+
+// ---- audio (created only after first user input) ------------------------
+const audio={ctx:null,master:null,eng:null,nbuf:null,muted:false};
+function initAudio(){
+  if(audio.ctx){ if(audio.ctx.state==='suspended') audio.ctx.resume(); return; }
+  const AC=window.AudioContext||window.webkitAudioContext;
+  if(!AC) return;
+  const c=new AC(); audio.ctx=c;
+  audio.master=c.createGain(); audio.master.gain.value=audio.muted?0:0.5;
+  audio.master.connect(c.destination);
+  const nb=c.createBuffer(1,c.sampleRate*2,c.sampleRate), d=nb.getChannelData(0);
+  for(let i=0;i<d.length;i++) d[i]=Math.random()*2-1;
+  audio.nbuf=nb;
+  const src=c.createBufferSource(); src.buffer=nb; src.loop=true;
+  const lp=c.createBiquadFilter(); lp.type='lowpass'; lp.frequency.value=220;
+  audio.eng=c.createGain(); audio.eng.gain.value=0;
+  src.connect(lp); lp.connect(audio.eng); audio.eng.connect(audio.master); src.start();
+}
+function tone(f,dur,type,vol,delay,slide){
+  const c=audio.ctx; if(!c) return;
+  const t=c.currentTime+(delay||0), o=c.createOscillator(), g=c.createGain();
+  o.type=type; o.frequency.setValueAtTime(f,t);
+  if(slide) o.frequency.exponentialRampToValueAtTime(f*slide,t+dur);
+  g.gain.setValueAtTime(vol,t); g.gain.exponentialRampToValueAtTime(0.001,t+dur);
+  o.connect(g); g.connect(audio.master); o.start(t); o.stop(t+dur+0.05);
+}
+function noiseBurst(dur,vol,f0,f1){
+  const c=audio.ctx; if(!c) return;
+  const t=c.currentTime, s=c.createBufferSource(), lp=c.createBiquadFilter(), g=c.createGain();
+  s.buffer=audio.nbuf;
+  lp.type='lowpass'; lp.frequency.setValueAtTime(f0,t); lp.frequency.exponentialRampToValueAtTime(f1,t+dur);
+  g.gain.setValueAtTime(vol,t); g.gain.exponentialRampToValueAtTime(0.001,t+dur);
+  s.connect(lp); lp.connect(g); g.connect(audio.master);
+  s.start(t,Math.random()); s.stop(t+dur+0.05);
+}
+const sfx={
+  land(){ tone(523,.14,'triangle',.3,0); tone(659,.14,'triangle',.3,.14); tone(784,.35,'triangle',.3,.28); },
+  boom(){ noiseBurst(1.4,.9,1400,60); tone(90,.6,'sawtooth',.25,0,.3); },
+  low(){ tone(880,.1,'square',.12,0); tone(880,.1,'square',.12,.18); }
+};
+function setMuted(m){
+  audio.muted=m;
+  if(audio.master) audio.master.gain.value=m?0:0.5;
+}
+
+// ---- particles ----------------------------------------------------------
+function boom(x,y){
+  const cols=['#ffd166','#ff7b00','#ffffff','#ff3d3d','#9aa0b0'];
+  for(let i=0;i<90;i++){
+    const a=Math.random()*Math.PI*2, sp=3+Math.random()*25;
+    PARTS.push({x,y,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp,life:0,max:0.8+Math.random()*1.6,c:cols[i%5]});
+  }
+}
+function updateParts(dt){
+  for(let i=PARTS.length-1;i>=0;i--){
+    const p=PARTS[i]; p.life+=dt;
+    if(p.life>p.max){ PARTS.splice(i,1); continue; }
+    p.x+=p.vx*dt; p.y+=p.vy*dt;
+  }
+}
+
+// ---- camera and view ----------------------------------------------------
+function updateCamera(dt){
+  if(S.round<1) return;
+  const alt=S.y-5-groundAt(S.x);
+  const zt=alt<100?2:1;
+  cam.z+=(zt-cam.z)*Math.min(1,dt*4);
+}
+function view(){
+  const t=cam.z-1;
+  return {k:BASE_K*cam.z, cx:500+(S.x-500)*t, cy:375+(S.y-375)*t};
+}
+function sxw(x,v){ return W/2+(x-v.cx)*v.k; }
+function syw(y,v){ return H/2-(y-v.cy)*v.k; }
+
+// ---- rendering ----------------------------------------------------------
+function text(str,x,y,font,color,align){
+  ctx.font=font; ctx.fillStyle=color; ctx.textAlign=align||'center';
+  ctx.fillText(str,x,y);
+}
+function drawTerrain(v){
+  ctx.beginPath();
+  ctx.moveTo(sxw(0,v),syw(-400,v));
+  for(let i=0;i<NPTS;i++) ctx.lineTo(sxw(i*GRID,v),syw(TY[i],v));
+  ctx.lineTo(sxw(WORLD_W,v),syw(-400,v)); ctx.closePath();
+  ctx.fillStyle='#2b2f3c'; ctx.fill();
+  ctx.beginPath();
+  for(let i=0;i<NPTS;i++){
+    const px=sxw(i*GRID,v), py=syw(TY[i],v);
+    i?ctx.lineTo(px,py):ctx.moveTo(px,py);
+  }
+  ctx.strokeStyle='#9aa4bd'; ctx.lineWidth=1.5; ctx.stroke();
+  for(const p of PADS){
+    const col=PAD_COL[p.multiplier];
+    ctx.fillStyle=col;
+    ctx.fillRect(sxw(p.x1,v),syw(p.y,v)-2,(p.x2-p.x1)*v.k,3);
+    text('x'+p.multiplier,sxw((p.x1+p.x2)/2,v),syw(p.y,v)-8,'bold 12px monospace',col);
+  }
+}
+function drawShip(v){
+  const P=(lx,ly)=>{ const q=toWorld(lx,ly,S.x,S.y,S.angle); return [sxw(q[0],v),syw(q[1],v)]; };
+  const path=(pts,close)=>{
+    ctx.beginPath();
+    pts.forEach((p,i)=>{ const q=P(p[0],p[1]); if(i) ctx.lineTo(q[0],q[1]); else ctx.moveTo(q[0],q[1]); });
+    if(close) ctx.closePath();
+  };
+  if(S.firing && S.screen==='playing'){
+    const len=5+Math.random()*4;
+    path([[-1.5,-3],[1.5,-3],[0,-3-len]],true); ctx.fillStyle='#ff8c1a'; ctx.fill();
+    path([[-0.7,-3],[0.7,-3],[0,-3-len*0.6]],true); ctx.fillStyle='#fff1a8'; ctx.fill();
+  }
+  ctx.strokeStyle='#c8cfe0'; ctx.lineWidth=1.4;
+  path([[-3,-3],[-5,-5]],false); ctx.stroke();
+  path([[3,-3],[5,-5]],false); ctx.stroke();
+  path([[-5,-5],[-6,-5]],false); ctx.stroke();
+  path([[5,-5],[6,-5]],false); ctx.stroke();
+  path(HULL,true); ctx.fillStyle='#dfe4f0'; ctx.fill();
+  ctx.strokeStyle='#6b7390'; ctx.lineWidth=1; ctx.stroke();
+  const c=P(0,2);
+  ctx.beginPath(); ctx.arc(c[0],c[1],Math.max(1,1.6*v.k),0,Math.PI*2);
+  ctx.fillStyle='#2a6fdb'; ctx.fill();
+}
+function drawParts(v){
+  for(const p of PARTS){
+    ctx.globalAlpha=Math.max(0,1-p.life/p.max);
+    ctx.fillStyle=p.c;
+    ctx.fillRect(sxw(p.x,v),syw(p.y,v),2,2);
+  }
+  ctx.globalAlpha=1;
+}
+function drawHUD(v){
+  const alt=Math.max(0,S.y-5-groundAt(S.x));
+  const lim=ok=>ok?'#5cff7a':'#ff5252';
+  ctx.fillStyle='rgba(0,0,0,0.55)'; ctx.fillRect(6,6,210,160);
+  const rows=[
+    ['SCORE',String(S.score),'#e6e9f2'],
+    ['ROUND',String(S.round),'#e6e9f2'],
+    ['SHIPS',String(S.ships),'#e6e9f2'],
+    ['FUEL',Math.ceil(S.fuel)+' / '+roundFuel(S.round),S.fuel<100?'#ff5252':'#e6e9f2'],
+    ['ALT',Math.round(alt)+' m','#e6e9f2'],
+    ['H-SPD',(S.vx>=0?'+':'')+S.vx.toFixed(1)+' m/s',lim(Math.abs(S.vx)<=MAX_VX)],
+    ['V-SPD',S.vy.toFixed(1)+' m/s',lim(Math.abs(S.vy)<=MAX_VY)],
+    ['TILT',S.angle.toFixed(0)+' deg',lim(Math.abs(S.angle)<=MAX_TILT)]
+  ];
+  rows.forEach((r,i)=>{
+    text(r[0],14,26+i*18,'13px monospace',"#8a93a8",'left');
+    text(r[1],206,26+i*18,'13px monospace',r[2],'right');
+  });
+  // fuel bar
+  ctx.fillStyle='#222'; ctx.fillRect(14,156,190,4);
+  ctx.fillStyle=S.fuel<100?'#ff5252':'#5cc8ff';
+  ctx.fillRect(14,156,190*clamp(S.fuel/roundFuel(S.round),0,1),4);
+  if(autoOn) text('AUTOPILOT',W-12,22,'bold 14px monospace','#ffd166','right');
+  if(audio.muted) text('MUTED',W-12,40,'12px monospace','#8a93a8','right');
+  if(S.fuel<100 && S.screen==='playing' && Math.floor(clock*4)%2===0)
+    text('LOW FUEL',W/2,22,'bold 14px monospace','#ff5252');
+}
+function drawTopArrow(v){
+  const visTop=v.cy+(H/2)/v.k;
+  if(S.y<=visTop) return;
+  const ax=clamp(sxw(S.x,v),30,W-30);
+  ctx.fillStyle='#ffd166';
+  ctx.beginPath(); ctx.moveTo(ax,6); ctx.lineTo(ax-10,24); ctx.lineTo(ax+10,24); ctx.closePath(); ctx.fill();
+  text(Math.round(S.y)+' m',ax,40,'12px monospace','#ffd166');
+}
+function dim(a){ ctx.fillStyle='rgba(0,0,0,'+a+')'; ctx.fillRect(0,0,W,H); }
+function panel(y,h){ ctx.fillStyle='rgba(0,0,0,0.7)'; ctx.fillRect(120,y,560,h); ctx.strokeStyle='#6cf'; ctx.lineWidth=1.5; ctx.strokeRect(120,y,560,h); }
+function drawOverlay(){
+  const blink=Math.floor(clock*2)%2===0;
+  if(S.screen==='start'){
+    dim(0.55);
+    panel(90,420);
+    text('SELENE DESCENT',W/2,150,'bold 40px monospace','#e6e9f2');
+    const lines=[
+      'Up / W ............ main engine',
+      'Left / Right ...... rotate  (A / D)',
+      'P or Esc .......... pause',
+      'T ................. autopilot on / off',
+      'M ................. mute',
+      '',
+      'Land upright, slow and level on a pad.',
+      'Pads:  x5 (20 m)   x3 (35 m)   x2 (60 m)',
+      '3 ships. Score = 50 x multiplier + fuel/10.'
+    ];
+    lines.forEach((l,i)=>text(l,W/2,215+i*26,'14px monospace','#b8c2d8'));
+    if(blink) text('Press ENTER, SPACE or tap to start',W/2,500,'bold 16px monospace','#ffd166');
+  } else if(S.screen==='paused'){
+    dim(0.5);
+    panel(250,100);
+    text('Paused',W/2,310,'bold 36px monospace','#e6e9f2');
+    text('P or Esc to resume',W/2,335,'14px monospace','#b8c2d8');
+  } else if(S.screen==='landed'){
+    panel(230,140);
+    text('LANDED',W/2,275,'bold 34px monospace','#5cff7a');
+    text('pad x'+PADS[S.pad].multiplier+'   +'+S.gain+' points',W/2,310,'18px monospace','#ffd166');
+    text('Next round starting...',W/2,345,'14px monospace','#b8c2d8');
+  } else if(S.screen==='crashed'){
+    panel(230,120);
+    text('CRASHED',W/2,285,'bold 34px monospace','#ff5252');
+    text(S.ships+' ship'+(S.ships===1?'':'s')+' left',W/2,318,'16px monospace','#b8c2d8');
+  } else if(S.screen==='gameover'){
+    dim(0.6);
+    panel(200,200);
+    text('GAME OVER',W/2,255,'bold 40px monospace','#ff5252');
+    text('Final score: '+S.score,W/2,295,'20px monospace','#e6e9f2');
+    if(blink) text('Press ENTER, SPACE or tap to restart',W/2,345,'bold 15px monospace','#ffd166');
+  }
+}
+function draw(){
+  ctx.setTransform(canvas.width/W,0,0,canvas.height/H,0,0);
+  ctx.fillStyle='#04060c'; ctx.fillRect(0,0,W,H);
+  for(const s of STARS){
+    ctx.globalAlpha=s.a*(0.6+0.4*Math.sin(clock*2+s.p));
+    ctx.fillStyle='#ffffff'; ctx.fillRect(s.x,s.y,s.s,s.s);
+  }
+  ctx.globalAlpha=1;
+  if(S.round>0){
+    const v=view();
+    drawTerrain(v);
+    if(S.screen!=='crashed' && S.screen!=='gameover') drawShip(v);
+    drawParts(v);
+    if(S.screen!=='gameover') drawTopArrow(v);
+    drawHUD(v);
+  }
+  drawOverlay();
+}
+
+// ---- input --------------------------------------------------------------
+const MAP={arrowup:'thrust',w:'thrust',arrowleft:'left',a:'left',arrowright:'right',d:'right'};
+function readInput(){
+  return {thrust:keys.thrust||touch.thrust, left:keys.left||touch.left, right:keys.right||touch.right};
+}
+addEventListener('keydown',e=>{
+  initAudio();
+  const k=e.key.toLowerCase();
+  if(['arrowup','arrowdown','arrowleft','arrowright',' ','escape'].includes(k)) e.preventDefault();
+  if(MAP[k]) keys[MAP[k]]=true;
+  if(e.repeat) return;
+  if(k==='p'||k==='escape') togglePause();
+  else if(k==='t'){ if(S.screen==='playing'||S.screen==='paused'){ autoOn=!autoOn; ap.acc=0; } }
+  else if(k==='m') setMuted(!audio.muted);
+  else if(k==='enter'||k===' '){ if(S.screen==='start'||S.screen==='gameover') startNew(); }
+});
+addEventListener('keyup',e=>{
+  const k=e.key.toLowerCase();
+  if(MAP[k]) keys[MAP[k]]=false;
+});
+addEventListener('blur',()=>{ keys.thrust=keys.left=keys.right=false; });
+canvas.addEventListener('pointerdown',()=>{
+  initAudio();
+  if(S.screen==='start'||S.screen==='gameover') startNew();
+});
+function bindBtn(id,key){
+  const el=document.getElementById(id);
+  const on=e=>{ e.preventDefault(); initAudio(); touch[key]=true; };
+  const off=e=>{ e.preventDefault(); touch[key]=false; };
+  el.addEventListener('pointerdown',on);
+  el.addEventListener('pointerup',off);
+  el.addEventListener('pointercancel',off);
+  el.addEventListener('pointerleave',off);
+}
+bindBtn('bl','left'); bindBtn('bt','thrust'); bindBtn('br','right');
+if(touchDev) document.getElementById('touch').style.display='flex';
+
+// ---- layout: fit 800x600 into the window, crisp on high-DPI -------------
+function fit(){
+  const tb=touchDev?90:0;
+  const s=Math.max(0.1,Math.min(innerWidth/W,(innerHeight-tb)/H));
+  const dpr=window.devicePixelRatio||1;
+  canvas.style.width=(W*s)+'px';
+  canvas.style.height=(H*s)+'px';
+  canvas.width=Math.round(W*s*dpr);
+  canvas.height=Math.round(H*s*dpr);
+}
+addEventListener('resize',fit);
+fit();
+
+// ---- real-time loop -----------------------------------------------------
+let last=performance.now(), acc=0;
+function frame(now){
+  const dt=Math.min(0.1,(now-last)/1000); last=now;
+  clock+=dt;
+  if(!testMode){
+    if(S.screen==='playing'){
+      acc+=dt;
+      while(acc>=DT && S.screen==='playing'){
+        acc-=DT;
+        simTick(autoOn?autopilot():readInput());
+      }
+    } else acc=0;
+    if(S.screen==='landed'||S.screen==='crashed'){
+      S.phase-=dt;
+      if(S.phase<=0) advancePhase();
+    }
+  }
+  if(audio.ctx&&audio.eng) audio.eng.gain.setTargetAtTime((S.screen==='playing'&&S.firing)?0.35:0,audio.ctx.currentTime,0.03);
+  if(S.lowPending){ S.lowPending=false; sfx.low(); }
+  updateCamera(dt);
+  updateParts(dt);
+  draw();
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+// ---- test hook ----------------------------------------------------------
+function state(){
+  return {
+    screen:S.screen, tick:S.tick, round:S.round, score:S.score, ships:S.ships, fuel:S.fuel,
+    x:S.x, y:S.y, vx:S.vx, vy:S.vy, angle:S.angle,
+    outcome:S.outcome, pad:S.pad,
+    terrain:Array.from(TY,(y,i)=>[i*GRID,y]),
+    pads:PADS.map(p=>({x1:p.x1,x2:p.x2,y:p.y,multiplier:p.multiplier}))
+  };
+}
+window.lander={
+  reset(seed){
+    testMode=true;
+    beginGame(Math.trunc(Number(seed))||0);
+    return state();
+  },
+  place(o){
+    o=o||{};
+    if(S.round<1) return state();
+    const g=k=>(typeof o[k]==='number'&&isFinite(o[k]))?o[k]:S[k];
+    S.x=g('x'); S.y=g('y'); S.vx=g('vx'); S.vy=g('vy'); S.angle=g('angle');
+    S.outcome=null; S.pad=null; S.firing=false; S.phase=0;
+    if(S.ships>0) S.screen='playing';
+    return state();
+  },
+  step(ticks,input){
+    input=input||{};
+    const n=Math.max(0,Math.floor(ticks||0));
+    for(let i=0;i<n;i++){
+      if(S.screen!=='playing'||S.outcome) break;
+      simTick(autoOn?autopilot():{thrust:!!input.thrust,left:!!input.left,right:!!input.right});
+    }
+    return state();
+  },
+  setAutopilot(on){
+    autoOn=!!on; ap.acc=0;
+    return state();
+  },
+  state
+};
+</script>
+</body>
+</html>

@@ -1,0 +1,2061 @@
+<!DOCTYPE html>
+<!--
+  SELENE DESCENT - Classic Vector Lunar Lander
+  Controls:
+    Up Arrow / W         : Fire Main Engine (Thrust)
+    Left / Right / A / D : Rotate Ship
+    T                    : Toggle Autopilot
+    P / Escape           : Pause / Resume
+    M                    : Mute / Unmute Audio
+    Space / Enter        : Start / Continue / Restart
+    Touch Screen         : On-screen Left, Right, and Thrust buttons
+-->
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Selene Descent</title>
+<style>
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  html, body {
+    width: 100%;
+    height: 100%;
+    background-color: #05070c;
+    color: #d8e8f8;
+    font-family: "Courier New", Courier, monospace;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  #game-container {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100vw;
+    height: 100vh;
+  }
+  canvas {
+    display: block;
+    background: #070a12;
+    box-shadow: 0 0 28px rgba(70, 180, 255, 0.14);
+    border: 1px solid #1d2d44;
+  }
+  #touch-controls {
+    display: none;
+    position: fixed;
+    bottom: 18px;
+    left: 0;
+    right: 0;
+    padding: 0 24px;
+    justify-content: space-between;
+    pointer-events: none;
+    z-index: 10;
+  }
+  .touch-group {
+    display: flex;
+    gap: 14px;
+    pointer-events: auto;
+  }
+  .touch-btn {
+    width: 68px;
+    height: 68px;
+    border-radius: 12px;
+    border: 2px solid rgba(110, 210, 255, 0.55);
+    background: rgba(12, 24, 40, 0.72);
+    color: #9ee6ff;
+    font-family: inherit;
+    font-size: 20px;
+    font-weight: bold;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    touch-action: none;
+    cursor: pointer;
+  }
+  .touch-btn.active {
+    background: rgba(80, 200, 255, 0.35);
+    border-color: #aef0ff;
+    color: #ffffff;
+  }
+  .touch-btn.thrust-btn {
+    width: 86px;
+    border-color: rgba(255, 175, 80, 0.65);
+    color: #ffcc88;
+  }
+  .touch-btn.thrust-btn.active {
+    background: rgba(255, 150, 50, 0.38);
+    border-color: #ffd89a;
+    color: #ffffff;
+  }
+  @media (pointer: coarse) {
+    #touch-controls {
+      display: flex;
+    }
+  }
+</style>
+</head>
+<body>
+<div id="game-container">
+  <canvas id="gameCanvas"></canvas>
+  <div id="touch-controls">
+    <div class="touch-group">
+      <button id="btn-left" class="touch-btn" aria-label="Rotate Left">&#9664;</button>
+      <button id="btn-right" class="touch-btn" aria-label="Rotate Right">&#9654;</button>
+    </div>
+    <div class="touch-group">
+      <button id="btn-thrust" class="touch-btn thrust-btn" aria-label="Thrust">BURN</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  // =========================================================================
+  // CONSTANTS & CONFIGURATION
+  // =========================================================================
+  const LOGICAL_W = 800;
+  const LOGICAL_H = 600;
+  const WORLD_W = 1000;
+  const WORLD_H = 750;
+  const SCALE = LOGICAL_W / WORLD_W; // 0.8 px per meter at 1x zoom
+
+  const DT = 1 / 60;
+  const ROT_SPEED = 90;       // deg / s
+  const GRAVITY = 1.62;       // m / s^2 downward
+  const THRUST_ACCEL = 4.0;   // m / s^2 along ship up
+  const FUEL_BURN_RATE = 10;  // units / s
+
+  const MAX_LAND_VY = 2.0;    // m / s magnitude
+  const MAX_LAND_VX = 1.0;    // m / s magnitude
+  const MAX_LAND_ANGLE = 8.0; // degrees
+
+  // Ship geometry in local meters (y points up, center at 0,0)
+  // Hull fits strictly within x in [-4, 4] (8m wide) and y in [-3, 6]
+  const HULL_POLY = [
+    [0.0, 6.0],
+    [2.6, 3.6],
+    [4.0, 0.4],
+    [3.1, -2.5],
+    [1.7, -3.0],
+    [-1.7, -3.0],
+    [-3.1, -2.5],
+    [-4.0, 0.4],
+    [-2.6, 3.6]
+  ];
+
+  // Legs attach to lower hull and terminate at (-5, -5) and (+5, -5)
+  const LEFT_LEG_STRUT = [[-2.6, -2.2], [-5.0, -5.0]];
+  const LEFT_LEG_BRACE = [[-1.6, -3.0], [-4.2, -4.1]];
+  const RIGHT_LEG_STRUT = [[2.6, -2.2], [5.0, -5.0]];
+  const RIGHT_LEG_BRACE = [[1.6, -3.0], [4.2, -4.1]];
+  const LEFT_FOOT_PAD = [[-5.0, -5.0], [-3.8, -5.0]];
+  const RIGHT_FOOT_PAD = [[3.8, -5.0], [5.0, -5.0]];
+
+  // =========================================================================
+  // SEEDED PRNG (Mulberry32)
+  // =========================================================================
+  function createRNG(seed) {
+    let s = (seed | 0) >>> 0;
+    return function () {
+      s = (s + 0x6D2B79F5) >>> 0;
+      let t = Math.imul(s ^ (s >>> 15), 1 | s);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  // =========================================================================
+  // WEB AUDIO SYNTHESIZER (No external assets, initialized on user gesture)
+  // =========================================================================
+  const Sound = {
+    ctx: null,
+    muted: false,
+    unlocked: false,
+    thrustGain: null,
+    thrustFilter: null,
+    lowFuelTimer: 0,
+
+    init() {
+      if (this.ctx) {
+        if (this.ctx.state === "suspended") {
+          this.ctx.resume();
+        }
+        return;
+      }
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      this.ctx = new AudioCtx();
+      this.unlocked = true;
+
+      // White/brown noise buffer for rocket rumble
+      const bufSize = this.ctx.sampleRate * 2;
+      const noiseBuf = this.ctx.createBuffer(1, bufSize, this.ctx.sampleRate);
+      const data = noiseBuf.getChannelData(0);
+      let lastOut = 0;
+      for (let i = 0; i < bufSize; i++) {
+        const white = Math.random() * 2 - 1;
+        data[i] = (lastOut + 0.06 * white) / 1.06;
+        lastOut = data[i];
+        data[i] *= 2.5;
+      }
+
+      const noise = this.ctx.createBufferSource();
+      noise.buffer = noiseBuf;
+      noise.loop = true;
+
+      this.thrustFilter = this.ctx.createBiquadFilter();
+      this.thrustFilter.type = "lowpass";
+      this.thrustFilter.frequency.value = 260;
+
+      this.thrustGain = this.ctx.createGain();
+      this.thrustGain.gain.value = 0;
+
+      noise.connect(this.thrustFilter);
+      this.thrustFilter.connect(this.thrustGain);
+      this.thrustGain.connect(this.ctx.destination);
+      noise.start();
+    },
+
+    setThrust(active) {
+      if (!this.ctx || !this.thrustGain) return;
+      const now = this.ctx.currentTime;
+      const target = (active && !this.muted) ? 0.22 : 0.0;
+      this.thrustGain.gain.setTargetAtTime(target, now, 0.03);
+      if (active && this.thrustFilter) {
+        this.thrustFilter.frequency.setTargetAtTime(240 + Math.random() * 90, now, 0.04);
+      }
+    },
+
+    playLanding() {
+      if (!this.ctx || this.muted) return;
+      const notes = [440, 554.37, 659.25, 880];
+      const now = this.ctx.currentTime;
+      notes.forEach((freq, idx) => {
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = "triangle";
+        osc.frequency.setValueAtTime(freq, now + idx * 0.08);
+        gain.gain.setValueAtTime(0.001, now + idx * 0.08);
+        gain.gain.exponentialRampToValueAtTime(0.14, now + idx * 0.08 + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + idx * 0.08 + 0.28);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now + idx * 0.08);
+        osc.stop(now + idx * 0.08 + 0.3);
+      });
+    },
+
+    playExplosion() {
+      if (!this.ctx || this.muted) return;
+      const now = this.ctx.currentTime;
+      const dur = 0.85;
+      const bufSize = Math.floor(this.ctx.sampleRate * dur);
+      const buf = this.ctx.createBuffer(1, bufSize, this.ctx.sampleRate);
+      const data = buf.getChannelData(0);
+      for (let i = 0; i < bufSize; i++) {
+        data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / bufSize, 1.5);
+      }
+      const src = this.ctx.createBufferSource();
+      src.buffer = buf;
+
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = "lowpass";
+      filter.frequency.setValueAtTime(520, now);
+      filter.frequency.exponentialRampToValueAtTime(55, now + dur);
+
+      const gain = this.ctx.createGain();
+      gain.gain.setValueAtTime(0.35, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+
+      src.connect(filter);
+      filter.connect(gain);
+      gain.connect(this.ctx.destination);
+      src.start(now);
+    },
+
+    playLowFuelBeep() {
+      if (!this.ctx || this.muted) return;
+      const now = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(880, now);
+      gain.gain.setValueAtTime(0.08, now);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.11);
+      osc.connect(gain);
+      gain.connect(this.ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.12);
+    },
+
+    toggleMute() {
+      this.muted = !this.muted;
+      if (this.muted) {
+        this.setThrust(false);
+      }
+    }
+  };
+
+  // =========================================================================
+  // TERRAIN & ROUND GENERATION
+  // =========================================================================
+  function clamp(val, min, max) {
+    return val < min ? min : (val > max ? max : val);
+  }
+
+  function generateLevel(seed) {
+    const rng = createRNG(seed);
+
+    // Shuffle pad specs so pad positions vary by seed
+    const padSpecs = [
+      { width: 20, multiplier: 5 },
+      { width: 35, multiplier: 3 },
+      { width: 60, multiplier: 2 }
+    ];
+    for (let i = padSpecs.length - 1; i > 0; i--) {
+      const j = Math.floor(rng() * (i + 1));
+      const tmp = padSpecs[i];
+      padSpecs[i] = padSpecs[j];
+      padSpecs[j] = tmp;
+    }
+
+    // Divide world width into 3 non-overlapping zones with safe margins
+    const zones = [
+      [75, 315],
+      [365, 635],
+      [685, 925]
+    ];
+
+    const pads = [];
+    for (let i = 0; i < 3; i++) {
+      const spec = padSpecs[i];
+      const zMin = zones[i][0];
+      const zMax = zones[i][1] - spec.width;
+      const x1 = Math.round(zMin + rng() * (zMax - zMin));
+      const x2 = x1 + spec.width;
+      // Keep pad elevation well inside [45, 255] so approaches aren't boxed in
+      const py = Math.round(48 + rng() * 195);
+      pads.push({
+        x1: x1,
+        x2: x2,
+        y: py,
+        multiplier: spec.multiplier
+      });
+    }
+
+    // Build terrain polyline across [0, 1000], y strictly in [20, 350]
+    const anchors = [];
+    const leftEdgeY = Math.round(50 + rng() * 240);
+    const rightEdgeY = Math.round(50 + rng() * 240);
+
+    anchors.push({ x: 0, y: leftEdgeY, isPadStart: false });
+    for (let i = 0; i < pads.length; i++) {
+      anchors.push({ x: pads[i].x1, y: pads[i].y, isPadStart: true });
+      anchors.push({ x: pads[i].x2, y: pads[i].y, isPadEnd: true });
+    }
+    anchors.push({ x: WORLD_W, y: rightEdgeY, isPadStart: false });
+
+    const terrain = [];
+
+    function subdivideSpan(xA, yA, xB, yB) {
+      const span = xB - xA;
+      const steps = Math.max(3, Math.round(span / 16));
+      const pts = [];
+      for (let i = 0; i <= steps; i++) {
+        const t = i / steps;
+        const x = Math.round(xA + span * t);
+        let y;
+        if (i === 0) {
+          y = yA;
+        } else if (i === steps) {
+          y = yB;
+        } else {
+          // Envelope tapers near pad edges so pads aren't hidden inside impossible needles
+          const edgeFade = Math.sin(Math.PI * t);
+          const base = yA + (yB - yA) * t;
+          const ridge =
+            (rng() * 2 - 1) * 78 * edgeFade +
+            Math.sin(t * Math.PI * (2 + Math.floor(rng() * 3))) * 28 * edgeFade;
+          y = Math.round(clamp(base + ridge, 22, 348));
+        }
+        pts.push([x, y]);
+      }
+      // Deduplicate X and enforce strict monotonic X
+      for (let i = 0; i < pts.length; i++) {
+        const pt = pts[i];
+        if (terrain.length === 0) {
+          terrain.push(pt);
+        } else {
+          const prev = terrain[terrain.length - 1];
+          if (pt[0] > prev[0]) {
+            terrain.push(pt);
+          } else if (pt[0] === prev[0]) {
+            prev[1] = pt[1];
+          }
+        }
+      }
+    }
+
+    // Span 0: 0 -> pad0.x1
+    subdivideSpan(0, leftEdgeY, pads[0].x1, pads[0].y);
+    // Pad 0 flat segment
+    terrain.push([pads[0].x2, pads[0].y]);
+    // Span 1: pad0.x2 -> pad1.x1
+    subdivideSpan(pads[0].x2, pads[0].y, pads[1].x1, pads[1].y);
+    // Pad 1 flat segment
+    terrain.push([pads[1].x2, pads[1].y]);
+    // Span 2: pad1.x2 -> pad2.x1
+    subdivideSpan(pads[1].x2, pads[1].y, pads[2].x1, pads[2].y);
+    // Pad 2 flat segment
+    terrain.push([pads[2].x2, pads[2].y]);
+    // Span 3: pad2.x2 -> 1000
+    subdivideSpan(pads[2].x2, pads[2].y, WORLD_W, rightEdgeY);
+
+    // Start ship parameters from seed (Rule 13)
+    const startX = 200 + rng() * 600;
+    const startVx = -15 + rng() * 30;
+
+    return {
+      terrain,
+      pads,
+      startX,
+      startY: 650,
+      startVx,
+      startVy: 0
+    };
+  }
+
+  // Evaluate terrain height at any world x in [0, 1000]
+  function getTerrainYAt(terrain, x) {
+    if (x <= terrain[0][0]) return terrain[0][1];
+    const last = terrain[terrain.length - 1];
+    if (x >= last[0]) return last[1];
+
+    // Binary search
+    let lo = 0;
+    let hi = terrain.length - 2;
+    while (lo <= hi) {
+      const mid = (lo + hi) >> 1;
+      const x1 = terrain[mid][0];
+      const x2 = terrain[mid + 1][0];
+      if (x < x1) {
+        hi = mid - 1;
+      } else if (x > x2) {
+        lo = mid + 1;
+      } else {
+        if (x2 === x1) return terrain[mid][1];
+        const t = (x - x1) / (x2 - x1);
+        return terrain[mid][1] + t * (terrain[mid + 1][1] - terrain[mid][1]);
+      }
+    }
+    return terrain[0][1];
+  }
+
+  // =========================================================================
+  // GEOMETRY & EXACT POLYGON-POLYLINE COLLISION
+  // =========================================================================
+  function transformPoint(lx, ly, cx, cy, angleDeg) {
+    // angleDeg: 0 is upright, +angle tilts clockwise (to the right)
+    // Up unit vector: (sin a, cos a); Right unit vector: (cos a, -sin a)
+    const rad = angleDeg * Math.PI / 180;
+    const s = Math.sin(rad);
+    const c = Math.cos(rad);
+    return [
+      cx + lx * c + ly * s,
+      cy - lx * s + ly * c
+    ];
+  }
+
+  function segmentsIntersect(ax, ay, bx, by, cx, cy, dx, dy) {
+    const eps = 1e-9;
+    if (Math.max(ax, bx) < Math.min(cx, dx) - eps ||
+        Math.min(ax, bx) > Math.max(cx, dx) + eps ||
+        Math.max(ay, by) < Math.min(cy, dy) - eps ||
+        Math.min(ay, by) > Math.max(cy, dy) + eps) {
+      return false;
+    }
+
+    function cross(px, py, qx, qy, rx, ry) {
+      return (qx - px) * (ry - py) - (qy - py) * (rx - px);
+    }
+
+    const d1 = cross(ax, ay, bx, by, cx, cy);
+    const d2 = cross(ax, ay, bx, by, dx, dy);
+    const d3 = cross(cx, cy, dx, dy, ax, ay);
+    const d4 = cross(cx, cy, dx, dy, bx, by);
+
+    if (((d1 > eps && d2 < -eps) || (d1 < -eps && d2 > eps)) &&
+        ((d3 > eps && d4 < -eps) || (d3 < -eps && d4 > eps))) {
+      return true;
+    }
+
+    function onSeg(px, py, qx, qy, rx, ry) {
+      return rx >= Math.min(px, qx) - eps && rx <= Math.max(px, qx) + eps &&
+             ry >= Math.min(py, qy) - eps && ry <= Math.max(py, qy) + eps;
+    }
+
+    if (Math.abs(d1) <= eps && onSeg(ax, ay, bx, by, cx, cy)) return true;
+    if (Math.abs(d2) <= eps && onSeg(ax, ay, bx, by, dx, dy)) return true;
+    if (Math.abs(d3) <= eps && onSeg(cx, cy, dx, dy, ax, ay)) return true;
+    if (Math.abs(d4) <= eps && onSeg(cx, cy, dx, dy, bx, by)) return true;
+
+    return false;
+  }
+
+  function pointInPolygon(px, py, poly) {
+    let inside = false;
+    for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+      const xi = poly[i][0], yi = poly[i][1];
+      const xj = poly[j][0], yj = poly[j][1];
+      const intersect = ((yi > py) !== (yj > py)) &&
+        (px < (xj - xi) * (py - yi) / (yj - yi) + xi);
+      if (intersect) inside = !inside;
+    }
+    return inside;
+  }
+
+  function checkShipCollision(x, y, angleDeg, terrain, pads) {
+    // Transform hull vertices
+    const worldHull = new Array(HULL_POLY.length);
+    let minX = Infinity, maxX = -Infinity, minY = Infinity;
+    for (let i = 0; i < HULL_POLY.length; i++) {
+      const pt = transformPoint(HULL_POLY[i][0], HULL_POLY[i][1], x, y, angleDeg);
+      worldHull[i] = pt;
+      if (pt[0] < minX) minX = pt[0];
+      if (pt[0] > maxX) maxX = pt[0];
+      if (pt[1] < minY) minY = pt[1];
+    }
+
+    // Transform legs & feet
+    const leftLegA = transformPoint(LEFT_LEG_STRUT[0][0], LEFT_LEG_STRUT[0][1], x, y, angleDeg);
+    const leftFoot = transformPoint(LEFT_LEG_STRUT[1][0], LEFT_LEG_STRUT[1][1], x, y, angleDeg);
+    const rightLegA = transformPoint(RIGHT_LEG_STRUT[0][0], RIGHT_LEG_STRUT[0][1], x, y, angleDeg);
+    const rightFoot = transformPoint(RIGHT_LEG_STRUT[1][0], RIGHT_LEG_STRUT[1][1], x, y, angleDeg);
+
+    const leftPadInner = transformPoint(LEFT_FOOT_PAD[1][0], LEFT_FOOT_PAD[1][1], x, y, angleDeg);
+    const rightPadInner = transformPoint(RIGHT_FOOT_PAD[0][0], RIGHT_FOOT_PAD[0][1], x, y, angleDeg);
+
+    const legPoints = [leftLegA, leftFoot, rightLegA, rightFoot, leftPadInner, rightPadInner];
+    for (let i = 0; i < legPoints.length; i++) {
+      if (legPoints[i][0] < minX) minX = legPoints[i][0];
+      if (legPoints[i][0] > maxX) maxX = legPoints[i][0];
+      if (legPoints[i][1] < minY) minY = legPoints[i][1];
+    }
+
+    // Quick vertical reject against global max terrain height (350)
+    if (minY > 355) {
+      return { touched: false };
+    }
+
+    let hullTouched = false;
+    let legTouched = false;
+
+    // Check if any hull vertex is at or below the terrain line
+    for (let i = 0; i < worldHull.length; i++) {
+      const ty = getTerrainYAt(terrain, clamp(worldHull[i][0], 0, WORLD_W));
+      if (worldHull[i][1] <= ty + 1e-7) {
+        hullTouched = true;
+        break;
+      }
+    }
+
+    // Check if either foot/leg point is at or below the terrain line
+    if (leftFoot[1] <= getTerrainYAt(terrain, clamp(leftFoot[0], 0, WORLD_W)) + 1e-7 ||
+        rightFoot[1] <= getTerrainYAt(terrain, clamp(rightFoot[0], 0, WORLD_W)) + 1e-7 ||
+        leftPadInner[1] <= getTerrainYAt(terrain, clamp(leftPadInner[0], 0, WORLD_W)) + 1e-7 ||
+        rightPadInner[1] <= getTerrainYAt(terrain, clamp(rightPadInner[0], 0, WORLD_W)) + 1e-7) {
+      legTouched = true;
+    }
+
+    // Test every relevant terrain segment against hull edges and leg segments
+    const legSegments = [
+      [leftLegA, leftFoot],
+      [rightLegA, rightFoot],
+      [leftFoot, leftPadInner],
+      [rightPadInner, rightFoot]
+    ];
+
+    for (let i = 0; i < terrain.length - 1; i++) {
+      const tx1 = terrain[i][0], ty1 = terrain[i][1];
+      const tx2 = terrain[i + 1][0], ty2 = terrain[i + 1][1];
+      if (tx2 < minX - 1 || tx1 > maxX + 1) continue;
+
+      if (!hullTouched) {
+        if (pointInPolygon(tx1, ty1, worldHull) || pointInPolygon(tx2, ty2, worldHull)) {
+          hullTouched = true;
+        } else {
+          for (let h = 0; h < worldHull.length; h++) {
+            const h1 = worldHull[h];
+            const h2 = worldHull[(h + 1) % worldHull.length];
+            if (segmentsIntersect(h1[0], h1[1], h2[0], h2[1], tx1, ty1, tx2, ty2)) {
+              hullTouched = true;
+              break;
+            }
+          }
+        }
+      }
+
+      if (!legTouched) {
+        for (let l = 0; l < legSegments.length; l++) {
+          const s1 = legSegments[l][0];
+          const s2 = legSegments[l][1];
+          if (segmentsIntersect(s1[0], s1[1], s2[0], s2[1], tx1, ty1, tx2, ty2)) {
+            legTouched = true;
+            break;
+          }
+        }
+      }
+    }
+
+    if (!hullTouched && !legTouched) {
+      return { touched: false };
+    }
+
+    return {
+      touched: true,
+      hullTouched,
+      leftFoot,
+      rightFoot
+    };
+  }
+
+  // =========================================================================
+  // AUTOPILOT CONTROLLER (Pure control inputs: { thrust, left, right })
+  // =========================================================================
+  const Autopilot = {
+    targetPadIndex: -1,
+    lockedRound: -1,
+    lockedSeed: null,
+
+    resetTarget() {
+      this.targetPadIndex = -1;
+    },
+
+    choosePad(game) {
+      let bestIdx = 0;
+      let bestCost = Infinity;
+
+      // Predict stopping horizontal drift distance roughly
+      const stopX = clamp(game.x + game.vx * 5.0, 40, WORLD_W - 40);
+
+      for (let i = 0; i < game.pads.length; i++) {
+        const p = game.pads[i];
+        const cx = 0.5 * (p.x1 + p.x2);
+        const width = p.x2 - p.x1;
+        const dist = Math.abs(cx - stopX);
+        // Estimate fuel cost + prefer wider pads slightly for reliability, while keeping travel reasonable
+        const widthBonus = (width - 20) * 3.8;
+        const heightBonus = p.y * 0.25; // higher pad saves descent time & fuel
+        const cost = dist - widthBonus - heightBonus;
+        if (cost < bestCost) {
+          bestCost = cost;
+          bestIdx = i;
+        }
+      }
+      return bestIdx;
+    },
+
+    computeControls(game) {
+      if (!game.pads || game.pads.length === 0) {
+        return { thrust: false, left: false, right: false };
+      }
+
+      if (this.targetPadIndex < 0 || this.targetPadIndex >= game.pads.length) {
+        this.targetPadIndex = this.choosePad(game);
+      }
+
+      const pad = game.pads[this.targetPadIndex];
+      const padCenter = 0.5 * (pad.x1 + pad.x2);
+      const padHalfW = 0.5 * (pad.x2 - pad.x1);
+
+      const dx = padCenter - game.x; // positive => pad is to the right
+      const absDx = Math.abs(dx);
+      const hAbovePad = (game.y - 5) - pad.y;
+
+      // Check maximum terrain obstacle peak between current x and target pad
+      const scanMinX = Math.max(0, Math.min(game.x, padCenter) - 22);
+      const scanMaxX = Math.min(WORLD_W, Math.max(game.x, padCenter) + 22);
+      let maxPeakY = pad.y;
+      for (let sx = scanMinX; sx <= scanMaxX; sx += 8) {
+        const ty = getTerrainYAt(game.terrain, sx);
+        if (ty > maxPeakY) maxPeakY = ty;
+      }
+
+      // Safe clearance ceiling if still far laterally from pad
+      const safeMargin = Math.max(8, padHalfW - 6.2); // both feet (+/-5m) must sit inside pad
+      const overPad = absDx <= safeMargin;
+
+      let clearanceY = pad.y;
+      if (absDx > safeMargin) {
+        clearanceY = Math.max(pad.y + 28, maxPeakY + 34);
+      }
+
+      // 1) Desired horizontal velocity profile:
+      // Smooth braking curve v_des = sign(dx) * sqrt(2 * a_brake * |dx|), capped
+      let vxDes = 0;
+      if (absDx > 0.35) {
+        // Gentle lateral deceleration of 0.55 m/s^2 near pad, faster when far
+        const aLat = absDx > 40 ? 0.85 : 0.45;
+        const speedCap = hAbovePad < 22 && !overPad ? 8.0 : 18.0;
+        let mag = Math.min(speedCap, Math.sqrt(2 * aLat * absDx));
+        if (absDx < 8) {
+          mag = Math.min(mag, absDx * 0.28);
+        }
+        vxDes = dx > 0 ? mag : -mag;
+      } else {
+        vxDes = dx * 0.22;
+      }
+
+      // 2) Desired vertical velocity profile:
+      // Max net vertical acceleration when upright is (4.0 - 1.62) = 2.38 m/s^2.
+      // Use conservative braking accel ~1.15 m/s^2 so we always have control authority even when tilted.
+      let vyDes;
+      const effectiveFloor = overPad ? pad.y : clearanceY;
+      const hRel = (game.y - 5) - effectiveFloor;
+
+      if (!overPad && hRel < 0) {
+        // Climb above ridge / clearance altitude while translating horizontally
+        vyDes = clamp(-hRel * 0.35 + 1.5, 1.2, 6.0);
+      } else if (overPad) {
+        // Direct descent onto pad
+        if (hAbovePad > 120) {
+          vyDes = -Math.min(13.0, Math.sqrt(2 * 0.95 * Math.max(0, hAbovePad - 15)));
+        } else if (hAbovePad > 25) {
+          vyDes = -Math.max(1.8, Math.sqrt(2 * 0.80 * Math.max(0, hAbovePad - 4)));
+        } else if (hAbovePad > 6) {
+          vyDes = -Math.max(0.95, 0.7 + hAbovePad * 0.11);
+        } else {
+          // Final touchdown cushion (well below 2.0 m/s limit)
+          vyDes = -0.85;
+        }
+        // Hold altitude slightly if lateral speed or offset isn't settled yet right above the pad
+        if (hAbovePad < 14 && (Math.abs(game.vx) > 0.75 || absDx > safeMargin * 0.95)) {
+          vyDes = Math.max(vyDes, hAbovePad < 6 ? 0.4 : -0.2);
+        }
+      } else {
+        // Translating horizontally above clearanceY
+        if (hRel > 60) {
+          vyDes = -Math.min(10.0, Math.sqrt(2 * 0.75 * (hRel - 20)));
+        } else {
+          vyDes = clamp(-hRel * 0.14, -2.5, 1.5);
+        }
+      }
+
+      // Prevent flying needlessly above top of world
+      if (game.y > 700 && vyDes > -1.0) {
+        vyDes = -2.0;
+      }
+
+      // 3) Desired acceleration vector
+      const errVx = vxDes - game.vx;
+      const errVy = vyDes - game.vy;
+
+      let axCmd = errVx * 0.95;
+      let ayCmd = GRAVITY + errVy * 1.45;
+
+      // Near touchdown, constrain max tilt angle progressively so touchdown tilt is strictly <= 8 deg
+      let maxTilt = 46;
+      if (overPad && hAbovePad < 28) {
+        maxTilt = 22;
+      }
+      if (overPad && hAbovePad < 12) {
+        maxTilt = 12;
+      }
+      if (overPad && hAbovePad < 4.5 && Math.abs(game.vx) <= 0.75 && absDx <= safeMargin) {
+        maxTilt = 3.5;
+        axCmd = errVx * 0.45;
+      }
+
+      // Ensure upward thrust demand remains positive when computing tilt angle
+      const ayForAngle = Math.max(0.8, ayCmd);
+      let desiredAngle = Math.atan2(axCmd, ayForAngle) * (180 / Math.PI);
+      desiredAngle = clamp(desiredAngle, -maxTilt, maxTilt);
+
+      // If final inches above pad and speed/position are within landing limits, level out completely!
+      if (overPad && hAbovePad < 2.6 && Math.abs(game.vx) < 0.65) {
+        desiredAngle = clamp(errVx * 4.0, -3.0, 3.0);
+      }
+
+      // 4) Discrete rotation control (90 deg/s = 1.5 deg/tick)
+      const angleDiff = desiredAngle - game.angle;
+      let left = false;
+      let right = false;
+      // Deadband of 0.85 deg prevents 1-tick chatter
+      if (angleDiff > 0.85) {
+        right = true;
+      } else if (angleDiff < -0.85) {
+        left = true;
+      }
+
+      // 5) Discrete thrust control
+      const rad = game.angle * Math.PI / 180;
+      const shipUpX = Math.sin(rad);
+      const shipUpY = Math.cos(rad);
+
+      // Project desired thrust vector (axCmd, ayCmd) onto current ship axis
+      const projAccel = axCmd * shipUpX + ayCmd * shipUpY;
+
+      let thrust = false;
+      // Don't fire thrust if ship is pointing wildly the wrong way (unless emergency low altitude)
+      const emergencyLow = hAbovePad < 22 && game.vy < -1.7;
+      const emergencySink = hRel < 10 && game.vy < -1.8;
+
+      if (emergencyLow || emergencySink) {
+        if (shipUpY > 0.35) {
+          thrust = true;
+        }
+      } else if (Math.abs(angleDiff) < 32) {
+        // Duty-cycle threshold around half of THRUST_ACCEL (4.0)
+        // Add slight hysteresis via vy error
+        if (ayCmd > 0.45 && projAccel > 2.05) {
+          thrust = true;
+        }
+        // Horizontal correction burn when vertical error isn't demanding climb
+        if (!thrust && Math.abs(axCmd) > 1.1 && Math.abs(angleDiff) < 14 && ayCmd > 1.15 && game.y < 690) {
+          if (axCmd * shipUpX > 0.45) {
+            thrust = true;
+          }
+        }
+      }
+
+      // Cut engine right before contact if already totally safe so we don't bounce back upward
+      if (overPad && hAbovePad < 1.2 && game.vy > -1.45 && Math.abs(game.vx) < 0.75 && Math.abs(game.angle) <= 5.5) {
+        thrust = false;
+      }
+
+      return { thrust, left, right };
+    }
+  };
+
+  // =========================================================================
+  // GAME STATE & SIMULATION
+  // =========================================================================
+  const canvas = document.getElementById("gameCanvas");
+  const ctx = canvas.getContext("2d");
+
+  // Starfield generated deterministically for visual backdrop
+  const stars = [];
+  (function initStars() {
+    const rng = createRNG(90210);
+    for (let i = 0; i < 130; i++) {
+      stars.push({
+        x: rng() * WORLD_W,
+        y: 80 + rng() * (WORLD_H - 80),
+        r: 0.6 + rng() * 1.3,
+        a: 0.25 + rng() * 0.7,
+        phase: rng() * Math.PI * 2
+      });
+    }
+  })();
+
+  const Game = {
+    screen: "start", // "start" | "playing" | "paused" | "landed" | "crashed" | "gameover"
+    testMode: false,
+
+    tick: 0,
+    round: 1,
+    score: 0,
+    ships: 3,
+    fuel: 1000,
+
+    x: 500,
+    y: 650,
+    vx: 0,
+    vy: 0,
+    angle: 0,
+
+    outcome: null, // null | "landed" | "crashed"
+    pad: null,     // null | 0 | 1 | 2
+
+    terrain: [],
+    pads: [],
+
+    baseSeed: 1337,
+    autopilot: false,
+    lastEngineFired: false,
+    transitionTimer: 0,
+    lastPointsAwarded: 0,
+    lastPadBonus: 0,
+    lastFuelBonus: 0,
+
+    // Camera zoom state
+    camZoom: 1.0,
+    camX: WORLD_W / 2,
+    camY: WORLD_H / 2,
+
+    // Visual effects
+    particles: [],
+    flamePhase: 0
+  };
+
+  const Keys = {
+    thrust: false,
+    left: false,
+    right: false
+  };
+  const TouchState = {
+    thrust: false,
+    left: false,
+    right: false
+  };
+
+  function getRoundStartFuel(roundNum) {
+    return Math.max(500, 1000 - (roundNum - 1) * 100);
+  }
+
+  function loadRound(seed, roundNum, preserveFuel) {
+    const lvl = generateLevel(seed);
+    Game.terrain = lvl.terrain;
+    Game.pads = lvl.pads;
+    Game.x = lvl.startX;
+    Game.y = lvl.startY;
+    Game.vx = lvl.startVx;
+    Game.vy = lvl.startVy;
+    Game.angle = 0;
+    if (!preserveFuel) {
+      Game.fuel = getRoundStartFuel(roundNum);
+    }
+    Game.outcome = null;
+    Game.pad = null;
+    Game.lastEngineFired = false;
+    Game.particles = [];
+    Game.camZoom = 1.0;
+    Game.camX = WORLD_W / 2;
+    Game.camY = WORLD_H / 2;
+    Autopilot.resetTarget();
+  }
+
+  // Load an attractive background terrain on initial title screen
+  loadRound(424242, 1, false);
+  Game.screen = "start";
+
+  function startNewRealtimeGame() {
+    Game.baseSeed = (Date.now() & 0x7fffffff) || 104729;
+    Game.tick = 0;
+    Game.round = 1;
+    Game.score = 0;
+    Game.ships = 3;
+    loadRound(Game.baseSeed, 1, false);
+    Game.screen = "playing";
+  }
+
+  function spawnExplosion(wx, wy) {
+    Game.particles = [];
+    const rng = createRNG((Game.tick * 7919 + Math.round(wx * 31)) | 0);
+    for (let i = 0; i < 55; i++) {
+      const ang = rng() * Math.PI * 2;
+      const spd = 6 + rng() * 38;
+      Game.particles.push({
+        x: wx,
+        y: wy,
+        vx: Math.cos(ang) * spd,
+        vy: Math.sin(ang) * spd + 8,
+        life: 0.7 + rng() * 0.9,
+        maxLife: 1.6,
+        color: i % 3 === 0 ? "#ff6b35" : (i % 3 === 1 ? "#ffd166" : "#a8e6ff"),
+        size: 1.5 + rng() * 2.5
+      });
+    }
+    // Ship debris lines
+    for (let i = 0; i < 8; i++) {
+      const ang = rng() * Math.PI * 2;
+      const spd = 8 + rng() * 22;
+      Game.particles.push({
+        x: wx,
+        y: wy,
+        vx: Math.cos(ang) * spd,
+        vy: Math.sin(ang) * spd + 10,
+        life: 1.3,
+        maxLife: 1.3,
+        isDebris: true,
+        rot: rng() * Math.PI * 2,
+        vrot: (rng() - 0.5) * 8,
+        len: 3 + rng() * 4
+      });
+    }
+  }
+
+  // Advance exactly 1 simulation tick (DT = 1/60 s)
+  function simulateOneTick(explicitInput) {
+    if (Game.outcome !== null) {
+      return;
+    }
+
+    let ctrl;
+    if (Game.autopilot) {
+      ctrl = Autopilot.computeControls(Game);
+    } else if (explicitInput) {
+      ctrl = {
+        thrust: Boolean(explicitInput.thrust),
+        left: Boolean(explicitInput.left),
+        right: Boolean(explicitInput.right)
+      };
+    } else {
+      ctrl = {
+        thrust: Keys.thrust || TouchState.thrust,
+        left: Keys.left || TouchState.left,
+        right: Keys.right || TouchState.right
+      };
+    }
+
+    Game.tick += 1;
+
+    // Rule 9(a): Rotate at 90 deg/s while a rotate control is held, clamped to [-90, +90]
+    if (ctrl.left && !ctrl.right) {
+      Game.angle -= ROT_SPEED * DT;
+    } else if (ctrl.right && !ctrl.left) {
+      Game.angle += ROT_SPEED * DT;
+    }
+    Game.angle = clamp(Game.angle, -90, 90);
+
+    // Rule 9(b) & Rule 10: Update velocity & fuel
+    let engineFiring = false;
+    let ax = 0;
+    let ay = -GRAVITY;
+
+    if (ctrl.thrust && Game.fuel > 0) {
+      engineFiring = true;
+      const rad = Game.angle * Math.PI / 180;
+      ax += THRUST_ACCEL * Math.sin(rad);
+      ay += THRUST_ACCEL * Math.cos(rad);
+      Game.fuel = Math.max(0, Game.fuel - FUEL_BURN_RATE * DT);
+    }
+    Game.lastEngineFired = engineFiring;
+    Game.flamePhase += 1;
+
+    Game.vx += ax * DT;
+    Game.vy += ay * DT;
+
+    // Rule 9(c): Update position with the new velocity
+    Game.x += Game.vx * DT;
+    Game.y += Game.vy * DT;
+
+    // Rule 16: Cannot leave the world through left or right edge (stops there with vx = 0)
+    if (Game.x < 0) {
+      Game.x = 0;
+      Game.vx = 0;
+    } else if (Game.x > WORLD_W) {
+      Game.x = WORLD_W;
+      Game.vx = 0;
+    }
+
+    // Rule 14 & 15: Exact shape collision test against terrain line
+    const col = checkShipCollision(Game.x, Game.y, Game.angle, Game.terrain, Game.pads);
+    if (col.touched) {
+      Game.lastEngineFired = false;
+      Sound.setThrust(false);
+
+      // Evaluate landing criteria (Rule 15):
+      // - Hull did NOT touch terrain
+      // - Both feet are over the same pad
+      // - Vertical speed <= 2.0 m/s
+      // - Horizontal speed <= 1.0 m/s
+      // - Tilt <= 8 degrees
+      let landedPadIdx = null;
+      if (!col.hullTouched) {
+        const lfx = col.leftFoot[0];
+        const rfx = col.rightFoot[0];
+        const eps = 1e-4;
+        for (let i = 0; i < Game.pads.length; i++) {
+          const p = Game.pads[i];
+          if (lfx >= p.x1 - eps && lfx <= p.x2 + eps &&
+              rfx >= p.x1 - eps && rfx <= p.x2 + eps) {
+            landedPadIdx = i;
+            break;
+          }
+        }
+      }
+
+      const vyOk = Math.abs(Game.vy) <= MAX_LAND_VY;
+      const vxOk = Math.abs(Game.vx) <= MAX_LAND_VX;
+      const angleOk = Math.abs(Game.angle) <= MAX_LAND_ANGLE;
+
+      if (!col.hullTouched && landedPadIdx !== null && vyOk && vxOk && angleOk) {
+        // Safe Landing!
+        Game.outcome = "landed";
+        Game.pad = landedPadIdx;
+        Game.screen = "landed";
+
+        const padObj = Game.pads[landedPadIdx];
+        // Snap gently upright on pad visually if desired? Wait: do NOT overwrite x, y, vx, vy, angle
+        // because test hook inspects state() right after step()! Keep exact physics values at touchdown tick!
+        const padPts = 50 * padObj.multiplier;
+        const fuelPts = Math.floor(Game.fuel / 10);
+        const totalPts = padPts + fuelPts;
+        Game.lastPadBonus = padPts;
+        Game.lastFuelBonus = fuelPts;
+        Game.lastPointsAwarded = totalPts;
+        Game.score += totalPts;
+        Game.transitionTimer = 2.4;
+        Sound.playLanding();
+      } else {
+        // Crash!
+        Game.outcome = "crashed";
+        Game.pad = null;
+        Game.ships = Math.max(0, Game.ships - 1);
+        Game.screen = Game.ships === 0 ? "gameover" : "crashed";
+        Game.transitionTimer = 2.2;
+        spawnExplosion(Game.x, Game.y);
+        Sound.playExplosion();
+      }
+    }
+  }
+
+  function updateEffectsAndCamera(dtSec) {
+    // Update explosion particles
+    for (let i = Game.particles.length - 1; i >= 0; i--) {
+      const p = Game.particles[i];
+      p.life -= dtSec;
+      if (p.life <= 0) {
+        Game.particles.splice(i, 1);
+        continue;
+      }
+      p.vy -= GRAVITY * 4 * dtSec;
+      p.x += p.vx * dtSec;
+      p.y += p.vy * dtSec;
+      const floorY = getTerrainYAt(Game.terrain, clamp(p.x, 0, WORLD_W));
+      if (p.y < floorY) {
+        p.y = floorY;
+        p.vy = Math.abs(p.vy) * 0.35;
+        p.vx *= 0.6;
+      }
+      if (p.isDebris) {
+        p.rot += p.vrot * dtSec;
+      }
+    }
+
+    // Rule 17: Camera smooth 2x zoom when ground below ship is < 100 m away
+    const groundY = getTerrainYAt(Game.terrain, clamp(Game.x, 0, WORLD_W));
+    const altitude = (Game.y - 5) - groundY;
+
+    const wantZoom = (Game.screen !== "start" && altitude < 100 && Game.y <= WORLD_H + 40) ? 2.0 : 1.0;
+    const lerpRate = 1 - Math.exp(-4.5 * dtSec);
+    Game.camZoom += (wantZoom - Game.camZoom) * lerpRate;
+    if (Math.abs(Game.camZoom - wantZoom) < 0.002) {
+      Game.camZoom = wantZoom;
+    }
+
+    // Compute target camera center in world coordinates, clamped to world bounds
+    const halfViewW = (WORLD_W / 2) / Game.camZoom;
+    const halfViewH = (WORLD_H / 2) / Game.camZoom;
+    const targetCamX = clamp(Game.x, halfViewW, WORLD_W - halfViewW);
+    const targetCamY = clamp(Game.y, halfViewH, WORLD_H - halfViewH);
+
+    Game.camX += (targetCamX - Game.camX) * (1 - Math.exp(-7.0 * dtSec));
+    Game.camY += (targetCamY - Game.camY) * (1 - Math.exp(-7.0 * dtSec));
+    // Re-clamp so view never shows outside [0, WORLD_W] x [0, WORLD_H]
+    Game.camX = clamp(Game.camX, halfViewW, WORLD_W - halfViewW);
+    Game.camY = clamp(Game.camY, halfViewH, WORLD_H - halfViewH);
+
+    // Sound updates during active realtime play
+    if (!Game.testMode && Game.screen === "playing") {
+      Sound.setThrust(Game.lastEngineFired);
+      if (Game.fuel > 0 && Game.fuel < 150) {
+        Sound.lowFuelTimer -= dtSec;
+        if (Sound.lowFuelTimer <= 0) {
+          Sound.playLowFuelBeep();
+          Sound.lowFuelTimer = 0.65;
+        }
+      } else {
+        Sound.lowFuelTimer = 0;
+      }
+    } else {
+      Sound.setThrust(false);
+    }
+
+    // Automatic round progression in realtime mode
+    if (!Game.testMode && (Game.screen === "landed" || Game.screen === "crashed")) {
+      Game.transitionTimer -= dtSec;
+      if (Game.transitionTimer <= 0) {
+        advanceAfterOutcome();
+      }
+    }
+  }
+
+  function advanceAfterOutcome() {
+    if (Game.screen === "landed") {
+      Game.round += 1;
+      const nextSeed = (Game.baseSeed + Game.round * 104729) | 0;
+      loadRound(nextSeed, Game.round, false);
+      Game.screen = "playing";
+    } else if (Game.screen === "crashed") {
+      if (Game.ships > 0) {
+        // Retry with new seed/start or fresh fuel for current round so player isn't stranded with 0 fuel
+        const retrySeed = (Game.baseSeed + Game.round * 104729 + (3 - Game.ships) * 7919) | 0;
+        loadRound(retrySeed, Game.round, false);
+        Game.screen = "playing";
+      } else {
+        Game.screen = "gameover";
+      }
+    }
+  }
+
+  // =========================================================================
+  // RENDERING (800x600 logical space, HiDPI crisp scaling)
+  // =========================================================================
+  function resizeCanvas() {
+    const dpr = window.devicePixelRatio || 1;
+    const winW = window.innerWidth;
+    const winH = window.innerHeight;
+    const scale = Math.min(winW / LOGICAL_W, winH / LOGICAL_H);
+
+    const cssW = Math.floor(LOGICAL_W * scale);
+    const cssH = Math.floor(LOGICAL_H * scale);
+
+    canvas.style.width = cssW + "px";
+    canvas.style.height = cssH + "px";
+
+    const bufW = Math.round(cssW * dpr);
+    const bufH = Math.round(cssH * dpr);
+    if (canvas.width !== bufW || canvas.height !== bufH) {
+      canvas.width = bufW;
+      canvas.height = bufH;
+    }
+  }
+  window.addEventListener("resize", resizeCanvas);
+  resizeCanvas();
+
+  function worldToScreen(wx, wy) {
+    const s = SCALE * Game.camZoom;
+    const sx = LOGICAL_W * 0.5 + (wx - Game.camX) * s;
+    const sy = LOGICAL_H * 0.5 - (wy - Game.camY) * s;
+    return [sx, sy];
+  }
+
+  function drawShipVector(wx, wy, angleDeg, engineOn) {
+    const s = SCALE * Game.camZoom;
+    const pos = worldToScreen(wx, wy);
+
+    ctx.save();
+    ctx.translate(pos[0], pos[1]);
+    ctx.rotate(angleDeg * Math.PI / 180);
+
+    // Helper to map local meter coords (lx, ly with +y up) to canvas local px (+y down)
+    const m = (lx, ly) => [lx * s, -ly * s];
+
+    // 1) Engine flickering flame (Rule 24)
+    if (engineOn) {
+      const flicker = 0.75 + 0.55 * Math.abs(Math.sin(Game.flamePhase * 0.83)) +
+                      0.25 * Math.cos(Game.flamePhase * 1.9);
+      const flameLen = (5.5 + 5.0 * flicker);
+
+      // Outer orange plume
+      ctx.beginPath();
+      let p0 = m(-1.5, -3.0);
+      let p1 = m(0, -3.0 - flameLen);
+      let p2 = m(1.5, -3.0);
+      ctx.moveTo(p0[0], p0[1]);
+      ctx.lineTo(p1[0], p1[1]);
+      ctx.lineTo(p2[0], p2[1]);
+      ctx.closePath();
+      ctx.fillStyle = "rgba(255, 130, 35, 0.85)";
+      ctx.fill();
+
+      // Inner white-gold core
+      ctx.beginPath();
+      p0 = m(-0.8, -3.0);
+      p1 = m(0, -3.0 - flameLen * 0.62);
+      p2 = m(0.8, -3.0);
+      ctx.moveTo(p0[0], p0[1]);
+      ctx.lineTo(p1[0], p1[1]);
+      ctx.lineTo(p2[0], p2[1]);
+      ctx.closePath();
+      ctx.fillStyle = "#fff6cc";
+      ctx.fill();
+    }
+
+    // 2) Landing struts & footpads (feet exactly at (-5, -5) and (+5, -5))
+    ctx.strokeStyle = "#8bb8d8";
+    ctx.lineWidth = Math.max(1.3, 0.5 * s);
+    ctx.lineCap = "round";
+
+    const drawSeg = (seg) => {
+      const a = m(seg[0][0], seg[0][1]);
+      const b = m(seg[1][0], seg[1][1]);
+      ctx.beginPath();
+      ctx.moveTo(a[0], a[1]);
+      ctx.lineTo(b[0], b[1]);
+      ctx.stroke();
+    };
+    drawSeg(LEFT_LEG_STRUT);
+    drawSeg(LEFT_LEG_BRACE);
+    drawSeg(RIGHT_LEG_STRUT);
+    drawSeg(RIGHT_LEG_BRACE);
+
+    ctx.strokeStyle = "#d8f2ff";
+    ctx.lineWidth = Math.max(1.6, 0.65 * s);
+    drawSeg(LEFT_FOOT_PAD);
+    drawSeg(RIGHT_FOOT_PAD);
+
+    // 3) Engine bell nozzle (tucked inside [-1.7, -3.0] to [1.7, -3.0] base)
+    ctx.beginPath();
+    const n0 = m(-1.1, -2.5);
+    const n1 = m(-1.55, -3.0);
+    const n2 = m(1.55, -3.0);
+    const n3 = m(1.1, -2.5);
+    ctx.moveTo(n0[0], n0[1]);
+    ctx.lineTo(n1[0], n1[1]);
+    ctx.lineTo(n2[0], n2[1]);
+    ctx.lineTo(n3[0], n3[1]);
+    ctx.closePath();
+    ctx.fillStyle = "#1c2c3f";
+    ctx.fill();
+    ctx.strokeStyle = "#7ec4eb";
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+
+    // 4) Selene Descent original faceted hull polygon (fits 8m wide, -3m to +6m)
+    ctx.beginPath();
+    for (let i = 0; i < HULL_POLY.length; i++) {
+      const pt = m(HULL_POLY[i][0], HULL_POLY[i][1]);
+      if (i === 0) ctx.moveTo(pt[0], pt[1]);
+      else ctx.lineTo(pt[0], pt[1]);
+    }
+    ctx.closePath();
+    ctx.fillStyle = "#0e1b2c";
+    ctx.fill();
+    ctx.strokeStyle = "#aef2ff";
+    ctx.lineWidth = Math.max(1.5, 0.55 * s);
+    ctx.stroke();
+
+    // Interior vector facet lines & canopy visor (distinct original crystalline lander design)
+    ctx.beginPath();
+    const vTop = m(0, 4.3);
+    const vR = m(1.7, 1.5);
+    const vB = m(0, 0.4);
+    const vL = m(-1.7, 1.5);
+    ctx.moveTo(vTop[0], vTop[1]);
+    ctx.lineTo(vR[0], vR[1]);
+    ctx.lineTo(vB[0], vB[1]);
+    ctx.lineTo(vL[0], vL[1]);
+    ctx.closePath();
+    ctx.fillStyle = "rgba(95, 225, 255, 0.25)";
+    ctx.fill();
+    ctx.strokeStyle = "#66dcff";
+    ctx.lineWidth = 1.1;
+    ctx.stroke();
+
+    // Horizontal equipment bulkhead line
+    ctx.beginPath();
+    const bL = m(-3.3, -1.2);
+    const bR = m(3.3, -1.2);
+    ctx.moveTo(bL[0], bL[1]);
+    ctx.lineTo(bR[0], bR[1]);
+    ctx.strokeStyle = "rgba(130, 200, 240, 0.55)";
+    ctx.stroke();
+
+    ctx.restore();
+  }
+
+  function drawMiniShipIcon(sx, sy) {
+    ctx.save();
+    ctx.translate(sx, sy);
+    ctx.beginPath();
+    ctx.moveTo(0, -7);
+    ctx.lineTo(4.5, 1);
+    ctx.lineTo(3, 4);
+    ctx.lineTo(-3, 4);
+    ctx.lineTo(-4.5, 1);
+    ctx.closePath();
+    ctx.strokeStyle = "#9be8ff";
+    ctx.lineWidth = 1.3;
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(-3, 3.5);
+    ctx.lineTo(-5.5, 6.5);
+    ctx.moveTo(3, 3.5);
+    ctx.lineTo(5.5, 6.5);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function render() {
+    const scaleX = canvas.width / LOGICAL_W;
+    const scaleY = canvas.height / LOGICAL_H;
+
+    ctx.save();
+    ctx.scale(scaleX, scaleY);
+
+    // Background sky gradient
+    const bgGrad = ctx.createLinearGradient(0, 0, 0, LOGICAL_H);
+    bgGrad.addColorStop(0, "#050811");
+    bgGrad.addColorStop(0.7, "#08101e");
+    bgGrad.addColorStop(1, "#0d182b");
+    ctx.fillStyle = bgGrad;
+    ctx.fillRect(0, 0, LOGICAL_W, LOGICAL_H);
+
+    // Stars
+    const timeSec = performance.now() * 0.001;
+    for (let i = 0; i < stars.length; i++) {
+      const st = stars[i];
+      const sp = worldToScreen(st.x, st.y);
+      if (sp[0] < -5 || sp[0] > LOGICAL_W + 5 || sp[1] < -5 || sp[1] > LOGICAL_H + 5) continue;
+      const twinkle = st.a * (0.75 + 0.25 * Math.sin(timeSec * 1.8 + st.phase));
+      ctx.fillStyle = "rgba(215, 238, 255, " + twinkle.toFixed(3) + ")";
+      ctx.beginPath();
+      ctx.arc(sp[0], sp[1], st.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Terrain fill & crisp vector outline
+    if (Game.terrain.length > 1) {
+      ctx.beginPath();
+      const firstPt = worldToScreen(Game.terrain[0][0], Game.terrain[0][1]);
+      const bottomL = worldToScreen(0, 0);
+      const bottomR = worldToScreen(WORLD_W, 0);
+
+      ctx.moveTo(bottomL[0], Math.max(LOGICAL_H + 10, bottomL[1]));
+      ctx.lineTo(firstPt[0], firstPt[1]);
+      for (let i = 1; i < Game.terrain.length; i++) {
+        const p = worldToScreen(Game.terrain[i][0], Game.terrain[i][1]);
+        ctx.lineTo(p[0], p[1]);
+      }
+      ctx.lineTo(bottomR[0], Math.max(LOGICAL_H + 10, bottomR[1]));
+      ctx.closePath();
+
+      const terrGrad = ctx.createLinearGradient(0, LOGICAL_H * 0.45, 0, LOGICAL_H);
+      terrGrad.addColorStop(0, "rgba(32, 58, 86, 0.55)");
+      terrGrad.addColorStop(1, "rgba(10, 18, 30, 0.92)");
+      ctx.fillStyle = terrGrad;
+      ctx.fill();
+
+      // Jagged ridge stroke
+      ctx.beginPath();
+      ctx.moveTo(firstPt[0], firstPt[1]);
+      for (let i = 1; i < Game.terrain.length; i++) {
+        const p = worldToScreen(Game.terrain[i][0], Game.terrain[i][1]);
+        ctx.lineTo(p[0], p[1]);
+      }
+      ctx.strokeStyle = "#6cb2de";
+      ctx.lineWidth = 1.8;
+      ctx.lineJoin = "round";
+      ctx.stroke();
+    }
+
+    // Landing Pads & Multiplier Badges (Rule 12)
+    for (let i = 0; i < Game.pads.length; i++) {
+      const pad = Game.pads[i];
+      const p1 = worldToScreen(pad.x1, pad.y);
+      const p2 = worldToScreen(pad.x2, pad.y);
+
+      const isTarget = Game.autopilot && Autopilot.targetPadIndex === i && Game.screen === "playing";
+      const isLandedPad = Game.outcome === "landed" && Game.pad === i;
+
+      // Glowing pad bar
+      ctx.strokeStyle = isLandedPad ? "#52ffa8" : (pad.multiplier === 5 ? "#ffcc4d" : (pad.multiplier === 3 ? "#5ce1e6" : "#9dff7a"));
+      ctx.lineWidth = 3.5;
+      ctx.beginPath();
+      ctx.moveTo(p1[0], p1[1]);
+      ctx.lineTo(p2[0], p2[1]);
+      ctx.stroke();
+
+      // Pad end beacons
+      ctx.fillStyle = ctx.strokeStyle;
+      ctx.fillRect(p1[0] - 1.5, p1[1] - 4, 3, 5);
+      ctx.fillRect(p2[0] - 1.5, p2[1] - 4, 3, 5);
+
+      // Multiplier label below pad
+      const midX = 0.5 * (p1[0] + p2[0]);
+      const pulse = 0.72 + 0.28 * Math.sin(timeSec * 4 + i * 2);
+      ctx.font = "bold 13px 'Courier New', monospace";
+      ctx.textAlign = "center";
+      ctx.fillStyle = isLandedPad
+        ? "#52ffa8"
+        : "rgba(235, 248, 255, " + pulse.toFixed(2) + ")";
+      ctx.fillText(pad.multiplier + "x", midX, p1[1] + 16);
+
+      if (isTarget) {
+        ctx.strokeStyle = "rgba(255, 210, 90, 0.55)";
+        ctx.lineWidth = 1.2;
+        ctx.setLineDash([4, 4]);
+        ctx.strokeRect(p1[0] - 3, p1[1] - 8, (p2[0] - p1[0]) + 6, 28);
+        ctx.setLineDash([]);
+      }
+    }
+
+    // Draw Ship (unless crashed into particles)
+    if (Game.screen !== "start") {
+      if (Game.outcome !== "crashed" && Game.screen !== "gameover") {
+        drawShipVector(Game.x, Game.y, Game.angle, Game.lastEngineFired && Game.screen === "playing");
+      }
+    } else {
+      // Decorative hovering ship on start screen
+      const hoverY = 510 + Math.sin(timeSec * 1.6) * 8;
+      drawShipVector(500, hoverY, Math.sin(timeSec * 0.9) * 6, true);
+    }
+
+    // Explosion particles (Rule 24)
+    for (let i = 0; i < Game.particles.length; i++) {
+      const p = Game.particles[i];
+      const sp = worldToScreen(p.x, p.y);
+      const alpha = clamp(p.life / p.maxLife, 0, 1);
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      if (p.isDebris) {
+        ctx.translate(sp[0], sp[1]);
+        ctx.rotate(p.rot);
+        ctx.strokeStyle = "#b5ecff";
+        ctx.lineWidth = 1.6;
+        const lenPx = p.len * SCALE * Game.camZoom;
+        ctx.beginPath();
+        ctx.moveTo(-lenPx * 0.5, 0);
+        ctx.lineTo(lenPx * 0.5, 0);
+        ctx.stroke();
+      } else {
+        ctx.fillStyle = p.color;
+        ctx.beginPath();
+        ctx.arc(sp[0], sp[1], p.size * Math.sqrt(Game.camZoom), 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    // Rule 16: Above the top of the world (y > 750 or off top of screen), show arrow at top edge
+    const shipScreen = worldToScreen(Game.x, Game.y);
+    if (Game.screen !== "start" && (Game.y > WORLD_H || shipScreen[1] < 6)) {
+      const arrowX = clamp(shipScreen[0], 24, LOGICAL_W - 24);
+      ctx.save();
+      ctx.fillStyle = "#ffd166";
+      ctx.strokeStyle = "#ffd166";
+      ctx.beginPath();
+      ctx.moveTo(arrowX, 8);
+      ctx.lineTo(arrowX - 8, 21);
+      ctx.lineTo(arrowX + 8, 21);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.font = "bold 11px 'Courier New', monospace";
+      ctx.textAlign = "center";
+      const extraAlt = Math.max(0, Math.round(Game.y - WORLD_H));
+      ctx.fillText("+" + extraAlt + "m", arrowX, 34);
+      ctx.restore();
+    }
+
+    // =======================================================================
+    // ALWAYS-VISIBLE HUD (Rule 20)
+    // Score, round, ships left, fuel, altitude above ground, and both speeds
+    // Each speed is green while within landing limit, red otherwise.
+    // =======================================================================
+    drawHUD();
+
+    // =======================================================================
+    // OVERLAYS (Start, Paused, Landed, Crashed, Game Over)
+    // =======================================================================
+    drawOverlays();
+
+    ctx.restore();
+  }
+
+  function drawHUD() {
+    // Top HUD Panel backing
+    ctx.fillStyle = "rgba(6, 12, 22, 0.76)";
+    ctx.strokeStyle = "rgba(95, 165, 220, 0.35)";
+    ctx.lineWidth = 1;
+    ctx.fillRect(12, 10, LOGICAL_W - 24, 64);
+    ctx.strokeRect(12, 10, LOGICAL_W - 24, 64);
+
+    ctx.font = "bold 13px 'Courier New', monospace";
+    ctx.textAlign = "left";
+
+    // Column 1: SCORE & ROUND
+    ctx.fillStyle = "#7faacc";
+    ctx.fillText("SCORE", 24, 30);
+    ctx.fillStyle = "#eef8ff";
+    ctx.fillText(String(Game.score).padStart(6, "0"), 78, 30);
+
+    ctx.fillStyle = "#7faacc";
+    ctx.fillText("ROUND", 24, 54);
+    ctx.fillStyle = "#eef8ff";
+    ctx.fillText(String(Game.round).padStart(2, "0"), 78, 54);
+
+    // Column 2: SHIPS & FUEL
+    ctx.fillStyle = "#7faacc";
+    ctx.fillText("SHIPS", 168, 30);
+    for (let s = 0; s < Game.ships; s++) {
+      drawMiniShipIcon(226 + s * 18, 25);
+    }
+    if (Game.ships === 0) {
+      ctx.fillStyle = "#ff5c6c";
+      ctx.fillText("0", 222, 30);
+    }
+
+    const lowFuel = Game.fuel < 150;
+    ctx.fillStyle = "#7faacc";
+    ctx.fillText("FUEL", 168, 54);
+
+    // Fuel bar + numeric value
+    const fuelBarX = 216;
+    const fuelBarY = 43;
+    const fuelBarW = 84;
+    const fuelBarH = 12;
+    ctx.strokeStyle = lowFuel ? "#ff6b6b" : "#5da9d6";
+    ctx.strokeRect(fuelBarX, fuelBarY, fuelBarW, fuelBarH);
+    const fuelPct = clamp(Game.fuel / 1000, 0, 1);
+    ctx.fillStyle = lowFuel ? "#ff5252" : "#57d9ff";
+    ctx.fillRect(fuelBarX + 1, fuelBarY + 1, Math.max(0, (fuelBarW - 2) * fuelPct), fuelBarH - 2);
+
+    ctx.fillStyle = lowFuel ? "#ff6b6b" : "#eef8ff";
+    ctx.fillText(String(Math.ceil(Game.fuel)).padStart(4, " "), 306, 54);
+
+    // Column 3: ALTITUDE & TILT
+    const groundY = getTerrainYAt(Game.terrain, clamp(Game.x, 0, WORLD_W));
+    const altitude = Math.max(0, (Game.y - 5) - groundY);
+
+    ctx.fillStyle = "#7faacc";
+    ctx.fillText("ALTITUDE", 376, 30);
+    ctx.fillStyle = "#eef8ff";
+    ctx.fillText(altitude.toFixed(1).padStart(6, " ") + " m", 452, 30);
+
+    const tiltOk = Math.abs(Game.angle) <= MAX_LAND_ANGLE;
+    ctx.fillStyle = "#7faacc";
+    ctx.fillText("TILT", 376, 54);
+    ctx.fillStyle = tiltOk ? "#8fffa8" : "#ffd166";
+    const signA = Game.angle >= 0 ? "+" : "-";
+    ctx.fillText(signA + Math.abs(Game.angle).toFixed(1) + " deg", 452, 54);
+
+    // Column 4: HORIZONTAL & VERTICAL SPEEDS (Rule 20: green within limit, red otherwise)
+    const vxSafe = Math.abs(Game.vx) <= MAX_LAND_VX;
+    const vySafe = Math.abs(Game.vy) <= MAX_LAND_VY;
+
+    ctx.fillStyle = "#7faacc";
+    ctx.fillText("H-SPEED", 566, 30);
+    ctx.fillStyle = vxSafe ? "#3dff7f" : "#ff4d5e";
+    const vxDir = Game.vx > 0.05 ? "R" : (Game.vx < -0.05 ? "L" : " ");
+    ctx.fillText(Math.abs(Game.vx).toFixed(2).padStart(6, " ") + " m/s " + vxDir, 636, 30);
+
+    ctx.fillStyle = "#7faacc";
+    ctx.fillText("V-SPEED", 566, 54);
+    ctx.fillStyle = vySafe ? "#3dff7f" : "#ff4d5e";
+    const vyDir = Game.vy > 0.05 ? "U" : (Game.vy < -0.05 ? "D" : " ");
+    ctx.fillText(Math.abs(Game.vy).toFixed(2).padStart(6, " ") + " m/s " + vyDir, 636, 54);
+
+    // Rule 7: "AUTOPILOT" label shown while autopilot is on
+    if (Game.autopilot) {
+      ctx.save();
+      ctx.fillStyle = "rgba(18, 38, 28, 0.88)";
+      ctx.strokeStyle = "#48ff9b";
+      ctx.lineWidth = 1.5;
+      ctx.fillRect(LOGICAL_W * 0.5 - 74, 82, 148, 26);
+      ctx.strokeRect(LOGICAL_W * 0.5 - 74, 82, 148, 26);
+      ctx.fillStyle = "#48ff9b";
+      ctx.font = "bold 14px 'Courier New', monospace";
+      ctx.textAlign = "center";
+      ctx.fillText("AUTOPILOT", LOGICAL_W * 0.5, 100);
+      ctx.restore();
+    }
+
+    // Mute indicator
+    if (Sound.muted) {
+      ctx.save();
+      ctx.fillStyle = "#8aa2b8";
+      ctx.font = "11px 'Courier New', monospace";
+      ctx.textAlign = "right";
+      ctx.fillText("[MUTED - M]", LOGICAL_W - 16, 92);
+      ctx.restore();
+    }
+  }
+
+  function drawModalBox(cx, cy, w, h, borderColor) {
+    ctx.fillStyle = "rgba(6, 11, 20, 0.88)";
+    ctx.fillRect(cx - w / 2, cy - h / 2, w, h);
+    ctx.strokeStyle = borderColor || "#68c7ff";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(cx - w / 2, cy - h / 2, w, h);
+  }
+
+  function drawOverlays() {
+    const cx = LOGICAL_W * 0.5;
+    const cy = LOGICAL_H * 0.5;
+
+    if (Game.screen === "start") {
+      drawModalBox(cx, cy + 15, 520, 350, "#68c7ff");
+
+      ctx.textAlign = "center";
+      ctx.fillStyle = "#9be8ff";
+      ctx.font = "bold 34px 'Courier New', monospace";
+      ctx.fillText("SELENE DESCENT", cx, cy - 112);
+
+      ctx.fillStyle = "#6fa8cc";
+      ctx.font = "13px 'Courier New', monospace";
+      ctx.fillText("PRECISION LUNAR MODULE SIMULATOR", cx, cy - 88);
+
+      ctx.textAlign = "left";
+      ctx.font = "13px 'Courier New', monospace";
+      const lx = cx - 210;
+      let ly = cy - 48;
+      const lines = [
+        ["UP / W", "Fire Main Descent Engine"],
+        ["LEFT / RIGHT / A / D", "Rotate Lander (-90 to +90 deg)"],
+        ["T", "Toggle Autonomous Guidance (Autopilot)"],
+        ["P / ESC", "Pause Simulation"],
+        ["M", "Mute / Unmute Audio"]
+      ];
+      for (let i = 0; i < lines.length; i++) {
+        ctx.fillStyle = "#ffd166";
+        ctx.fillText(lines[i][0], lx, ly);
+        ctx.fillStyle = "#d8ecfa";
+        ctx.fillText(lines[i][1], lx + 185, ly);
+        ly += 24;
+      }
+
+      ctx.textAlign = "center";
+      ctx.fillStyle = "#88c0d0";
+      ctx.font = "12px 'Courier New', monospace";
+      ctx.fillText("SAFE TOUCHDOWN: V-SPEED <= 2.0 m/s | H-SPEED <= 1.0 m/s | TILT <= 8 deg", cx, cy + 92);
+      ctx.fillText("BOTH LANDING PADS FEET MUST REST ON THE SAME FLAT PAD", cx, cy + 110);
+
+      ctx.fillStyle = "#48ff9b";
+      ctx.font = "bold 16px 'Courier New', monospace";
+      ctx.fillText("PRESS SPACE, ENTER OR TAP TO LAUNCH", cx, cy + 152);
+    } else if (Game.screen === "paused") {
+      // Rule 6: P or Escape pauses and shows a "Paused" overlay
+      drawModalBox(cx, cy, 320, 130, "#ffd166");
+      ctx.textAlign = "center";
+      ctx.fillStyle = "#ffd166";
+      ctx.font = "bold 28px 'Courier New', monospace";
+      ctx.fillText("Paused", cx, cy - 10);
+      ctx.fillStyle = "#cde4f5";
+      ctx.font = "13px 'Courier New', monospace";
+      ctx.fillText("Press P or ESC to resume", cx, cy + 28);
+    } else if (Game.screen === "landed") {
+      // Rule 19: Shows points awarded, then starts next round
+      drawModalBox(cx, cy - 30, 390, 165, "#48ff9b");
+      ctx.textAlign = "center";
+      ctx.fillStyle = "#48ff9b";
+      ctx.font = "bold 24px 'Courier New', monospace";
+      ctx.fillText("TOUCHDOWN CONFIRMED", cx, cy - 75);
+
+      ctx.fillStyle = "#dff6ff";
+      ctx.font = "14px 'Courier New', monospace";
+      const mult = Game.pad !== null && Game.pads[Game.pad] ? Game.pads[Game.pad].multiplier : 1;
+      ctx.fillText("Pad Bonus (50 x " + mult + "x): +" + Game.lastPadBonus, cx, cy - 42);
+      ctx.fillText("Fuel Bonus: +" + Game.lastFuelBonus, cx, cy - 20);
+
+      ctx.fillStyle = "#ffd166";
+      ctx.font = "bold 18px 'Courier New', monospace";
+      ctx.fillText("+" + Game.lastPointsAwarded + " POINTS", cx, cy + 10);
+
+      ctx.fillStyle = "#8ab4d0";
+      ctx.font = "12px 'Courier New', monospace";
+      ctx.fillText("Preparing Round " + (Game.round + 1) + "...", cx, cy + 36);
+    } else if (Game.screen === "crashed") {
+      drawModalBox(cx, cy - 30, 360, 130, "#ff5c6c");
+      ctx.textAlign = "center";
+      ctx.fillStyle = "#ff5c6c";
+      ctx.font = "bold 24px 'Courier New', monospace";
+      ctx.fillText("MODULE LOST", cx, cy - 52);
+
+      ctx.fillStyle = "#e0eef8";
+      ctx.font = "14px 'Courier New', monospace";
+      ctx.fillText(Game.ships + (Game.ships === 1 ? " Ship Remaining" : " Ships Remaining"), cx, cy - 20);
+
+      ctx.fillStyle = "#8ab4d0";
+      ctx.font = "12px 'Courier New', monospace";
+      ctx.fillText("Deploying reserve lander...", cx, cy + 10);
+    } else if (Game.screen === "gameover") {
+      // Rule 18: At 0 ships show "Game Over" with final score and a way to restart
+      drawModalBox(cx, cy, 400, 195, "#ff5c6c");
+      ctx.textAlign = "center";
+      ctx.fillStyle = "#ff5c6c";
+      ctx.font = "bold 30px 'Courier New', monospace";
+      ctx.fillText("Game Over", cx, cy - 45);
+
+      ctx.fillStyle = "#e6f4ff";
+      ctx.font = "bold 18px 'Courier New', monospace";
+      ctx.fillText("FINAL SCORE: " + Game.score, cx, cy - 4);
+
+      ctx.fillStyle = "#8fb8d4";
+      ctx.font = "13px 'Courier New', monospace";
+      ctx.fillText("Reached Round " + Game.round, cx, cy + 22);
+
+      ctx.fillStyle = "#48ff9b";
+      ctx.font = "bold 15px 'Courier New', monospace";
+      ctx.fillText("PRESS SPACE, ENTER OR TAP TO RESTART", cx, cy + 62);
+    }
+  }
+
+  // =========================================================================
+  // INPUT HANDLING (Keyboard + On-Screen Touch Controls)
+  // =========================================================================
+  window.addEventListener("keydown", function (e) {
+    Sound.init();
+
+    const code = e.code;
+    const key = e.key;
+
+    if (code === "ArrowUp" || code === "KeyW" ||
+        code === "ArrowLeft" || code === "KeyA" ||
+        code === "ArrowRight" || code === "KeyD" ||
+        code === "Space") {
+      e.preventDefault();
+    }
+
+    if (code === "KeyM" || key === "m" || key === "M") {
+      Sound.toggleMute();
+      return;
+    }
+
+    if (code === "KeyT" || key === "t" || key === "T") {
+      if (Game.screen === "playing" || Game.screen === "paused") {
+        Game.autopilot = !Game.autopilot;
+      }
+      return;
+    }
+
+    if (code === "KeyP" || key === "p" || key === "P" || code === "Escape") {
+      if (Game.screen === "playing") {
+        Game.screen = "paused";
+        Sound.setThrust(false);
+      } else if (Game.screen === "paused") {
+        Game.screen = "playing";
+      }
+      return;
+    }
+
+    if (Game.screen === "start") {
+      if (code === "Space" || code === "Enter" || code === "ArrowUp" || code === "KeyW") {
+        if (!Game.testMode) {
+          startNewRealtimeGame();
+        }
+      }
+    } else if (Game.screen === "gameover") {
+      if (code === "Space" || code === "Enter") {
+        if (!Game.testMode) {
+          startNewRealtimeGame();
+        }
+      }
+    } else if ((Game.screen === "landed" || Game.screen === "crashed") && !Game.testMode) {
+      if (code === "Space" || code === "Enter") {
+        advanceAfterOutcome();
+      }
+    }
+
+    if (code === "ArrowUp" || code === "KeyW") Keys.thrust = true;
+    if (code === "ArrowLeft" || code === "KeyA") Keys.left = true;
+    if (code === "ArrowRight" || code === "KeyD") Keys.right = true;
+  });
+
+  window.addEventListener("keyup", function (e) {
+    const code = e.code;
+    if (code === "ArrowUp" || code === "KeyW") Keys.thrust = false;
+    if (code === "ArrowLeft" || code === "KeyA") Keys.left = false;
+    if (code === "ArrowRight" || code === "KeyD") Keys.right = false;
+  });
+
+  window.addEventListener("blur", function () {
+    Keys.thrust = false;
+    Keys.left = false;
+    Keys.right = false;
+    Sound.setThrust(false);
+  });
+
+  // Canvas tap to start / restart on touch or mouse
+  canvas.addEventListener("pointerdown", function () {
+    Sound.init();
+    if (!Game.testMode) {
+      if (Game.screen === "start" || Game.screen === "gameover") {
+        startNewRealtimeGame();
+      } else if (Game.screen === "paused") {
+        Game.screen = "playing";
+      }
+    }
+  });
+
+  // Bind touch buttons (Rule 5)
+  function bindTouchButton(id, prop) {
+    const btn = document.getElementById(id);
+    if (!btn) return;
+    const activate = function (e) {
+      e.preventDefault();
+      Sound.init();
+      if (!Game.testMode && (Game.screen === "start" || Game.screen === "gameover")) {
+        startNewRealtimeGame();
+      }
+      TouchState[prop] = true;
+      btn.classList.add("active");
+    };
+    const deactivate = function (e) {
+      e.preventDefault();
+      TouchState[prop] = false;
+      btn.classList.remove("active");
+    };
+    btn.addEventListener("pointerdown", activate);
+    btn.addEventListener("pointerup", deactivate);
+    btn.addEventListener("pointercancel", deactivate);
+    btn.addEventListener("pointerleave", deactivate);
+  }
+
+  bindTouchButton("btn-left", "left");
+  bindTouchButton("btn-right", "right");
+  bindTouchButton("btn-thrust", "thrust");
+
+  // =========================================================================
+  // FIXED-TIMESTEP REAL-TIME ACCUMULATOR LOOP (Rule 8)
+  // =========================================================================
+  let lastFrameTime = null;
+  let accumulator = 0;
+
+  function mainLoop(timestamp) {
+    if (lastFrameTime === null) {
+      lastFrameTime = timestamp;
+    }
+    let frameDt = (timestamp - lastFrameTime) / 1000;
+    lastFrameTime = timestamp;
+
+    // Cap spiral-of-death on background tab switches
+    if (frameDt > 0.25) frameDt = 0.25;
+    if (frameDt < 0) frameDt = 0;
+
+    // Rule 26: After the first reset(seed) call, the real-time loop stops moving
+    // the simulation and only step() advances it (the canvas keeps drawing).
+    if (!Game.testMode) {
+      if (Game.screen === "playing") {
+        accumulator += frameDt;
+        while (accumulator >= DT) {
+          if (Game.screen === "playing") {
+            simulateOneTick(null);
+          }
+          accumulator -= DT;
+        }
+      } else {
+        accumulator = 0;
+      }
+      updateEffectsAndCamera(frameDt);
+    } else {
+      // Still smoothly update purely visual camera zoom & particles for canvas drawing
+      // without touching any simulation state (tick, x, y, vx, vy, angle, fuel, outcome, screen)
+      updateTestVisualCamera(frameDt);
+    }
+
+    render();
+    requestAnimationFrame(mainLoop);
+  }
+
+  function updateTestVisualCamera(dtSec) {
+    const groundY = getTerrainYAt(Game.terrain, clamp(Game.x, 0, WORLD_W));
+    const altitude = (Game.y - 5) - groundY;
+    const wantZoom = (altitude < 100 && Game.y <= WORLD_H + 40) ? 2.0 : 1.0;
+    const lerpRate = 1 - Math.exp(-8.0 * dtSec);
+    Game.camZoom += (wantZoom - Game.camZoom) * lerpRate;
+
+    const halfViewW = (WORLD_W / 2) / Game.camZoom;
+    const halfViewH = (WORLD_H / 2) / Game.camZoom;
+    Game.camX = clamp(Game.x, halfViewW, WORLD_W - halfViewW);
+    Game.camY = clamp(Game.y, halfViewH, WORLD_H - halfViewH);
+  }
+
+  // =========================================================================
+  // TEST HOOK: window.lander (Rule 26)
+  // =========================================================================
+  function buildStateSnapshot() {
+    const terrainCopy = new Array(Game.terrain.length);
+    for (let i = 0; i < Game.terrain.length; i++) {
+      terrainCopy[i] = [Game.terrain[i][0], Game.terrain[i][1]];
+    }
+    const padsCopy = new Array(Game.pads.length);
+    for (let i = 0; i < Game.pads.length; i++) {
+      const p = Game.pads[i];
+      padsCopy[i] = {
+        x1: p.x1,
+        x2: p.x2,
+        y: p.y,
+        multiplier: p.multiplier
+      };
+    }
+
+    return {
+      screen: Game.screen,
+      tick: Game.tick,
+      round: Game.round,
+      score: Game.score,
+      ships: Game.ships,
+      fuel: Game.fuel,
+      x: Game.x,
+      y: Game.y,
+      vx: Game.vx,
+      vy: Game.vy,
+      angle: Game.angle,
+      outcome: Game.outcome,
+      pad: Game.pad,
+      terrain: terrainCopy,
+      pads: padsCopy
+    };
+  }
+
+  window.lander = {
+    reset(seed) {
+      Game.testMode = true;
+      Sound.setThrust(false);
+
+      const intSeed = (Number(seed) | 0);
+      Game.baseSeed = intSeed;
+      Game.tick = 0;
+      Game.round = 1;
+      Game.score = 0;
+      Game.ships = 3;
+      loadRound(intSeed, 1, false);
+      Game.screen = "playing";
+      return buildStateSnapshot();
+    },
+
+    place(pose) {
+      if (pose && typeof pose === "object") {
+        if (typeof pose.x === "number") Game.x = pose.x;
+        if (typeof pose.y === "number") Game.y = pose.y;
+        if (typeof pose.vx === "number") Game.vx = pose.vx;
+        if (typeof pose.vy === "number") Game.vy = pose.vy;
+        if (typeof pose.angle === "number") Game.angle = clamp(pose.angle, -90, 90);
+      }
+      Game.outcome = null;
+      Game.pad = null;
+      Game.screen = "playing";
+      Game.lastEngineFired = false;
+      Autopilot.resetTarget();
+      return buildStateSnapshot();
+    },
+
+    step(ticks, input) {
+      const count = Math.max(0, Math.floor(Number(ticks) || 0));
+      const cleanInput = {
+        thrust: Boolean(input && input.thrust),
+        left: Boolean(input && input.left),
+        right: Boolean(input && input.right)
+      };
+
+      for (let i = 0; i < count; i++) {
+        if (Game.outcome !== null) {
+          break;
+        }
+        simulateOneTick(cleanInput);
+        if (Game.outcome !== null) {
+          break;
+        }
+      }
+      return buildStateSnapshot();
+    },
+
+    setAutopilot(on) {
+      Game.autopilot = Boolean(on);
+      Autopilot.resetTarget();
+    },
+
+    state() {
+      return buildStateSnapshot();
+    }
+  };
+
+  requestAnimationFrame(mainLoop);
+})();
+</script>
+</body>
+</html>

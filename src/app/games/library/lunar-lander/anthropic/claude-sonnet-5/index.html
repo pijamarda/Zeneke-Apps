@@ -1,0 +1,914 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Moonfall Descent</title>
+<style>
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%;
+    background: #000; overflow: hidden; font-family: monospace;
+    overscroll-behavior: none;
+  }
+  #wrap {
+    position: fixed; inset: 0;
+    display: flex; align-items: center; justify-content: center;
+  }
+  canvas { background: #000; touch-action: none; }
+  #touchControls {
+    position: fixed; left: 0; right: 0; bottom: 18px;
+    display: none; justify-content: center; align-items: center; gap: 28px;
+    z-index: 10;
+  }
+  .tbtn {
+    width: 78px; height: 78px; border-radius: 50%;
+    background: rgba(255,255,255,0.12); border: 2px solid rgba(255,255,255,0.45);
+    color: #fff; font-size: 30px; display: flex; align-items: center; justify-content: center;
+    user-select: none; -webkit-user-select: none; touch-action: none;
+  }
+  .tbtn:active { background: rgba(255,255,255,0.3); }
+</style>
+</head>
+<body>
+<!--
+  CONTROLS
+  Up Arrow / W      : fire main engine
+  Left/Right or A/D : rotate ship
+  P or Escape       : pause
+  T                 : toggle autopilot
+  M                 : mute / unmute sound
+  Touch screens show on-screen buttons for the same actions.
+-->
+<div id="wrap"><canvas id="game"></canvas></div>
+<div id="touchControls">
+  <div class="tbtn" id="btnLeft">&#9664;</div>
+  <div class="tbtn" id="btnThrust">&#9650;</div>
+  <div class="tbtn" id="btnRight">&#9654;</div>
+</div>
+
+<script>
+(function(){
+"use strict";
+
+// ---------- small utilities ----------
+function clamp(v, lo, hi){ return Math.max(lo, Math.min(hi, v)); }
+function lerp(a, b, t){ return a + (b - a) * t; }
+
+function mulberry32(seed){
+  let a = seed >>> 0;
+  return function(){
+    a |= 0; a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function interpolateY(points, x){
+  if (x <= points[0][0]) return points[0][1];
+  const last = points[points.length - 1];
+  if (x >= last[0]) return last[1];
+  for (let i = 0; i < points.length - 1; i++){
+    const a = points[i], b = points[i + 1];
+    if (x >= a[0] && x <= b[0]){
+      const t = (x - a[0]) / (b[0] - a[0]);
+      return a[1] + t * (b[1] - a[1]);
+    }
+  }
+  return last[1];
+}
+
+// ---------- ship geometry ----------
+// hull fits in box: 8m wide (-4..4), -3m (below center) to 6m (above center)
+const HULL = [[-4,-3],[4,-3],[4,2],[2,6],[-2,6],[-4,2]];
+const FOOT_L = [-5,-5], FOOT_R = [5,-5];
+const ATTACH_L = [-4,-3], ATTACH_R = [4,-3];
+
+function toWorld(ship, lx, ly){
+  const rad = ship.angle * Math.PI / 180;
+  const c = Math.cos(rad), s = Math.sin(rad);
+  return [ship.x + lx * c + ly * s, ship.y - lx * s + ly * c];
+}
+
+function shipWorldVertices(ship){
+  return {
+    hull: HULL.map(p => toWorld(ship, p[0], p[1])),
+    footL: toWorld(ship, FOOT_L[0], FOOT_L[1]),
+    footR: toWorld(ship, FOOT_R[0], FOOT_R[1]),
+    attachL: toWorld(ship, ATTACH_L[0], ATTACH_L[1]),
+    attachR: toWorld(ship, ATTACH_R[0], ATTACH_R[1]),
+  };
+}
+
+// ---------- terrain generation ----------
+function generateTerrain(rng){
+  const numPoints = 50, dx = 1000 / numPoints;
+  const pts = [];
+  let y = clamp(185 + (rng() - 0.5) * 100, 20, 350);
+  pts.push([0, y]);
+  for (let i = 1; i <= numPoints; i++){
+    y = clamp(y + (rng() - 0.5) * 50, 20, 350);
+    pts.push([i * dx, y]);
+  }
+  return pts;
+}
+
+function placePads(rng, terrain){
+  const widths = [20, 35, 60], multipliers = [5, 3, 2];
+  const order = [0, 1, 2];
+  for (let i = order.length - 1; i > 0; i--){
+    const j = Math.floor(rng() * (i + 1));
+    const tmp = order[i]; order[i] = order[j]; order[j] = tmp;
+  }
+  const margin = 40;
+  const zoneWidth = (1000 - margin * 2) / 3;
+  const pads = [];
+  for (let i = 0; i < 3; i++){
+    const idx = order[i];
+    const width = widths[idx], multiplier = multipliers[idx];
+    const zoneStart = margin + i * zoneWidth;
+    const x1 = zoneStart + rng() * (zoneWidth - width);
+    const x2 = x1 + width;
+    const baseY = interpolateY(terrain, (x1 + x2) / 2);
+    const y = clamp(baseY + (rng() - 0.5) * 20, 20, 350);
+    pads.push({ x1, x2, y, multiplier });
+  }
+  pads.sort((a, b) => a.x1 - b.x1);
+  return pads;
+}
+
+function applyPadsToTerrain(terrain, pads){
+  let pts = terrain.filter(p => !pads.some(pad => p[0] > pad.x1 && p[0] < pad.x2));
+  for (const pad of pads){ pts.push([pad.x1, pad.y]); pts.push([pad.x2, pad.y]); }
+  pts.sort((a, b) => a[0] - b[0]);
+  return pts;
+}
+
+function generateRound(seed){
+  const rng = mulberry32(seed);
+  let terrain = generateTerrain(rng);
+  const pads = placePads(rng, terrain);
+  terrain = applyPadsToTerrain(terrain, pads);
+  const startX = 200 + rng() * 600;
+  const startVx = (rng() * 2 - 1) * 15;
+  return { terrain, pads, startX, startVx };
+}
+
+function roundSeedFor(seed, round){
+  if (round === 1) return seed >>> 0;
+  let h = (seed >>> 0) ^ Math.imul(round, 0x9E3779B1);
+  h = Math.imul(h ^ (h >>> 16), 0x85ebca6b) >>> 0;
+  h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35) >>> 0;
+  h = (h ^ (h >>> 16)) >>> 0;
+  return h;
+}
+
+// ---------- collision ----------
+function terrainHeightAt(terrain, x){ return interpolateY(terrain, clamp(x, 0, 1000)); }
+
+function ccw(a, b, c){ return (c[1]-a[1])*(b[0]-a[0]) > (b[1]-a[1])*(c[0]-a[0]); }
+function segIntersect(a, b, c, d){
+  return ccw(a,c,d) !== ccw(b,c,d) && ccw(a,b,c) !== ccw(a,b,d);
+}
+function edgeHitsTerrain(terrain, a, b){
+  const xmin = Math.min(a[0], b[0]), xmax = Math.max(a[0], b[0]);
+  for (let i = 0; i < terrain.length - 1; i++){
+    const t0 = terrain[i], t1 = terrain[i+1];
+    if (t1[0] < xmin || t0[0] > xmax) continue;
+    if (segIntersect(a, b, t0, t1)) return true;
+  }
+  return false;
+}
+
+function checkCollision(ship, terrain){
+  const v = shipWorldVertices(ship);
+  let hullTouched = false, legTouched = false;
+  for (const p of v.hull){
+    if (p[1] <= terrainHeightAt(terrain, p[0])) hullTouched = true;
+  }
+  if (v.footL[1] <= terrainHeightAt(terrain, v.footL[0])) legTouched = true;
+  if (v.footR[1] <= terrainHeightAt(terrain, v.footR[0])) legTouched = true;
+  if (!hullTouched){
+    for (let i = 0; i < v.hull.length; i++){
+      const a = v.hull[i], b = v.hull[(i+1) % v.hull.length];
+      if (edgeHitsTerrain(terrain, a, b)){ hullTouched = true; break; }
+    }
+  }
+  if (!legTouched){
+    if (edgeHitsTerrain(terrain, v.attachL, v.footL) || edgeHitsTerrain(terrain, v.attachR, v.footR)){
+      legTouched = true;
+    }
+  }
+  if (!hullTouched && !legTouched) return null;
+  return { hullTouched, legTouched, footL: v.footL, footR: v.footR };
+}
+
+function findPad(pads, fx1, fx2){
+  const lo = Math.min(fx1, fx2), hi = Math.max(fx1, fx2);
+  for (let i = 0; i < pads.length; i++){
+    const p = pads[i];
+    if (lo >= p.x1 - 0.001 && hi <= p.x2 + 0.001) return i;
+  }
+  return null;
+}
+
+// ---------- global game state ----------
+const G = {
+  screen: 'start',        // start | playing | paused | landed | crashed | gameover
+  testMode: false,
+  gameSeed: 0,
+  round: 1,
+  score: 0,
+  ships: 3,
+  fuel: 1000,
+  ship: null,
+  terrain: [],
+  pads: [],
+  outcome: null,
+  pad: null,
+  tick: 0,
+  autopilot: false,
+  apTargetPad: 0,
+  muted: false,
+  particles: [],
+  stars: [],
+  camera: { zoom: 1, cx: 500, cy: 375 },
+  landTimer: 0,
+  crashTimer: 0,
+  lastPoints: 0,
+  fuelWarnTimer: 0,
+};
+
+function initStars(){
+  G.stars = [];
+  for (let i = 0; i < 140; i++){
+    G.stars.push([Math.random() * 800, Math.random() * 600, Math.random() * 1.4 + 0.3]);
+  }
+}
+
+function startRound(roundNum, gameSeed){
+  const seed = roundSeedFor(gameSeed, roundNum);
+  const data = generateRound(seed);
+  G.gameSeed = gameSeed;
+  G.terrain = data.terrain;
+  G.pads = data.pads;
+  G.round = roundNum;
+  G.fuel = Math.max(500, 1000 - 100 * (roundNum - 1));
+  G.ship = { x: data.startX, y: 650, vx: data.startVx, vy: 0, angle: 0, thrusting: false };
+  G.outcome = null;
+  G.pad = null;
+  G.tick = 0;
+  G.particles = [];
+  chooseAutopilotPad();
+}
+
+function startNewGame(seed){
+  G.testMode = false;
+  G.autopilot = false;
+  G.score = 0;
+  G.ships = 3;
+  startRound(1, seed >>> 0);
+  G.screen = 'playing';
+}
+
+// ---------- physics tick ----------
+function doCrash(){
+  G.outcome = 'crashed';
+  G.screen = 'crashed';
+  G.ships -= 1;
+  spawnExplosion(G.ship.x, G.ship.y);
+  playCrashSound();
+  G.crashTimer = 2.0;
+}
+
+function doLand(padIndex){
+  G.outcome = 'landed';
+  G.screen = 'landed';
+  G.pad = padIndex;
+  const pad = G.pads[padIndex];
+  const points = Math.round(50 * pad.multiplier + G.fuel / 10);
+  G.score += points;
+  G.lastPoints = points;
+  playLandSound();
+  G.landTimer = 2.0;
+}
+
+function coreTick(input){
+  const dt = 1 / 60;
+  const ship = G.ship;
+
+  if (input.left) ship.angle -= 90 * dt;
+  if (input.right) ship.angle += 90 * dt;
+  ship.angle = clamp(ship.angle, -90, 90);
+
+  const thrusting = !!input.thrust && G.fuel > 0;
+  ship.thrusting = thrusting;
+  const rad = ship.angle * Math.PI / 180;
+
+  ship.vy -= 1.62 * dt;
+  if (thrusting){
+    ship.vx += 4.0 * Math.sin(rad) * dt;
+    ship.vy += 4.0 * Math.cos(rad) * dt;
+    G.fuel = Math.max(0, G.fuel - 10 * dt);
+  }
+
+  ship.x += ship.vx * dt;
+  ship.y += ship.vy * dt;
+
+  if (ship.x < 0){ ship.x = 0; ship.vx = 0; }
+  if (ship.x > 1000){ ship.x = 1000; ship.vx = 0; }
+
+  G.tick += 1;
+
+  const hit = checkCollision(ship, G.terrain);
+  if (hit){
+    if (hit.hullTouched){
+      doCrash();
+    } else {
+      const padIdx = findPad(G.pads, hit.footL[0], hit.footR[0]);
+      const speedOk = Math.abs(ship.vy) <= 2.0 && Math.abs(ship.vx) <= 1.0;
+      const tiltOk = Math.abs(ship.angle) <= 8;
+      if (padIdx !== null && speedOk && tiltOk){
+        doLand(padIdx);
+      } else {
+        doCrash();
+      }
+    }
+  }
+}
+
+// ---------- autopilot ----------
+function chooseAutopilotPad(){
+  if (!G.ship || !G.pads.length) return;
+  let best = 0, bestDist = Infinity;
+  G.pads.forEach((p, i) => {
+    const cx = (p.x1 + p.x2) / 2;
+    const d = Math.abs(cx - G.ship.x);
+    if (d < bestDist){ bestDist = d; best = i; }
+  });
+  G.apTargetPad = best;
+}
+
+function autopilotInput(){
+  const ship = G.ship;
+  const pad = G.pads[G.apTargetPad];
+  const padCenter = (pad.x1 + pad.x2) / 2;
+  const groundBelow = terrainHeightAt(G.terrain, clamp(ship.x, 0, 1000));
+  const altitude = Math.max(0, ship.y - groundBelow);
+  const errorX = padCenter - ship.x;
+
+  const maxVx = clamp(altitude * 0.3, 0.5, 18);
+  const desiredVx = clamp(errorX * 0.4, -maxVx, maxVx);
+  const vxError = desiredVx - ship.vx;
+
+  let angleLimit;
+  if (altitude > 40) angleLimit = 45;
+  else if (altitude > 10) angleLimit = 25;
+  else angleLimit = 8;
+
+  let desiredAngle = clamp(vxError * 4, -angleLimit, angleLimit);
+  if (altitude < 5) desiredAngle = clamp(desiredAngle, -4, 4);
+
+  let left = false, right = false;
+  const diff = desiredAngle - ship.angle;
+  if (diff > 0.5) right = true;
+  else if (diff < -0.5) left = true;
+
+  const maxFall = clamp(Math.sqrt(Math.max(altitude, 0) * 4), 1.0, 20);
+  const thrust = ship.vy < -maxFall;
+
+  return { thrust, left, right };
+}
+
+// ---------- test hook ----------
+function testReset(seed){
+  G.testMode = true;
+  G.autopilot = false;
+  G.score = 0;
+  G.ships = 3;
+  startRound(1, seed >>> 0);
+  G.screen = 'playing';
+}
+
+function placeShip(p){
+  if (!G.ship) return;
+  G.ship.x = p.x; G.ship.y = p.y; G.ship.vx = p.vx; G.ship.vy = p.vy; G.ship.angle = p.angle;
+  G.outcome = null;
+  G.pad = null;
+  G.screen = 'playing';
+  chooseAutopilotPad();
+}
+
+function stepSim(ticks, input){
+  const inp = input || {};
+  const useInput = { thrust: !!inp.thrust, left: !!inp.left, right: !!inp.right };
+  for (let i = 0; i < ticks; i++){
+    if (G.screen !== 'playing') break;
+    const activeInput = G.autopilot ? autopilotInput() : useInput;
+    coreTick(activeInput);
+    if (G.outcome) break;
+  }
+  return stateSnapshot();
+}
+
+function setAutopilotHook(on){
+  G.autopilot = !!on;
+  if (G.autopilot) chooseAutopilotPad();
+}
+
+function stateSnapshot(){
+  return {
+    screen: G.screen,
+    tick: G.tick,
+    round: G.round,
+    score: G.score,
+    ships: G.ships,
+    fuel: G.fuel,
+    x: G.ship ? G.ship.x : 0,
+    y: G.ship ? G.ship.y : 0,
+    vx: G.ship ? G.ship.vx : 0,
+    vy: G.ship ? G.ship.vy : 0,
+    angle: G.ship ? G.ship.angle : 0,
+    outcome: G.outcome,
+    pad: G.pad,
+    terrain: G.terrain.map(p => [p[0], p[1]]),
+    pads: G.pads.map(p => ({ x1: p.x1, x2: p.x2, y: p.y, multiplier: p.multiplier })),
+  };
+}
+
+window.lander = {
+  reset: testReset,
+  place: placeShip,
+  step: stepSim,
+  setAutopilot: setAutopilotHook,
+  state: stateSnapshot,
+};
+
+// ---------- particles ----------
+function spawnExplosion(x, y){
+  G.particles = [];
+  for (let i = 0; i < 44; i++){
+    const ang = Math.random() * Math.PI * 2;
+    const spd = 8 + Math.random() * 38;
+    G.particles.push({
+      x, y, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd,
+      life: 0.6 + Math.random() * 0.7, maxLife: 1.3,
+    });
+  }
+}
+
+function updateParticles(dt){
+  for (const p of G.particles){
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+    p.vy -= 3 * dt;
+    p.life -= dt;
+  }
+  G.particles = G.particles.filter(p => p.life > 0);
+}
+
+// ---------- timers (real-time flow only) ----------
+function updateTimers(dt){
+  if (G.testMode) return;
+  if (G.screen === 'landed'){
+    G.landTimer -= dt;
+    if (G.landTimer <= 0){
+      startRound(G.round + 1, G.gameSeed);
+      G.screen = 'playing';
+    }
+  } else if (G.screen === 'crashed'){
+    G.crashTimer -= dt;
+    if (G.crashTimer <= 0){
+      if (G.ships > 0){
+        startRound(G.round, G.gameSeed);
+        G.screen = 'playing';
+      } else {
+        G.screen = 'gameover';
+      }
+    }
+  }
+}
+
+// ---------- camera ----------
+function updateCamera(dt){
+  if (!G.ship) return;
+  const groundBelow = terrainHeightAt(G.terrain, clamp(G.ship.x, 0, 1000));
+  const dist = G.ship.y - groundBelow;
+  const targetZoom = dist < 100 ? 2 : 1;
+  const speed = 3;
+  G.camera.zoom += (targetZoom - G.camera.zoom) * Math.min(1, dt * speed);
+  const f = G.camera.zoom - 1;
+  const targetCx = lerp(500, G.ship.x, f);
+  const targetCy = lerp(375, G.ship.y, f);
+  G.camera.cx += (targetCx - G.camera.cx) * Math.min(1, dt * speed);
+  G.camera.cy += (targetCy - G.camera.cy) * Math.min(1, dt * speed);
+}
+
+function worldToScreen(cam, wx, wy){
+  const scale = 0.8 * cam.zoom;
+  return [400 + (wx - cam.cx) * scale, 300 - (wy - cam.cy) * scale];
+}
+
+// ---------- rendering ----------
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+
+function resize(){
+  const dpr = window.devicePixelRatio || 1;
+  const maxW = window.innerWidth, maxH = window.innerHeight;
+  const scale = Math.min(maxW / 800, maxH / 600);
+  canvas.style.width = Math.round(800 * scale) + 'px';
+  canvas.style.height = Math.round(600 * scale) + 'px';
+  canvas.width = Math.round(800 * scale * dpr);
+  canvas.height = Math.round(600 * scale * dpr);
+  ctx.setTransform(scale * dpr, 0, 0, scale * dpr, 0, 0);
+}
+window.addEventListener('resize', resize);
+
+function drawBackground(){
+  ctx.fillStyle = '#05060a';
+  ctx.fillRect(0, 0, 800, 600);
+  ctx.fillStyle = '#ffffff';
+  for (const s of G.stars){
+    ctx.globalAlpha = 0.85;
+    ctx.beginPath();
+    ctx.arc(s[0], s[1], s[2], 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+}
+
+function padColor(mult){ return mult === 5 ? '#ff5050' : mult === 3 ? '#ffd24d' : '#52ff8f'; }
+
+function drawTerrain(cam){
+  const pts = G.terrain.map(p => worldToScreen(cam, p[0], p[1]));
+  ctx.beginPath();
+  ctx.moveTo(pts[0][0], 600);
+  for (const p of pts) ctx.lineTo(p[0], p[1]);
+  ctx.lineTo(pts[pts.length - 1][0], 600);
+  ctx.closePath();
+  ctx.fillStyle = '#4d3c33';
+  ctx.fill();
+
+  ctx.strokeStyle = '#8c765f';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(pts[0][0], pts[0][1]);
+  for (const p of pts) ctx.lineTo(p[0], p[1]);
+  ctx.stroke();
+
+  for (const pad of G.pads){
+    const a = worldToScreen(cam, pad.x1, pad.y);
+    const b = worldToScreen(cam, pad.x2, pad.y);
+    ctx.strokeStyle = padColor(pad.multiplier);
+    ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
+    ctx.fillStyle = '#fff';
+    ctx.font = '14px monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText('x' + pad.multiplier, (a[0] + b[0]) / 2, a[1] - 8);
+  }
+}
+
+function drawFlame(cam, ship){
+  const len = 3 + Math.random() * 2.5;
+  const wobble = (Math.random() - 0.5) * 1.2;
+  const p0 = toWorld(ship, -1.2, -3);
+  const p1 = toWorld(ship, 1.2, -3);
+  const p2 = toWorld(ship, wobble, -3 - len);
+  const s0 = worldToScreen(cam, p0[0], p0[1]);
+  const s1 = worldToScreen(cam, p1[0], p1[1]);
+  const s2 = worldToScreen(cam, p2[0], p2[1]);
+  ctx.beginPath();
+  ctx.moveTo(s0[0], s0[1]); ctx.lineTo(s2[0], s2[1]); ctx.lineTo(s1[0], s1[1]);
+  ctx.closePath();
+  ctx.fillStyle = Math.random() < 0.5 ? '#ff9933' : '#ffcf4d';
+  ctx.fill();
+}
+
+function drawShip(cam){
+  const ship = G.ship;
+  const v = shipWorldVertices(ship);
+  const hullPts = v.hull.map(p => worldToScreen(cam, p[0], p[1]));
+  const footL = worldToScreen(cam, v.footL[0], v.footL[1]);
+  const footR = worldToScreen(cam, v.footR[0], v.footR[1]);
+  const attachL = worldToScreen(cam, v.attachL[0], v.attachL[1]);
+  const attachR = worldToScreen(cam, v.attachR[0], v.attachR[1]);
+
+  if (ship.thrusting) drawFlame(cam, ship);
+
+  ctx.strokeStyle = '#b9c2cc';
+  ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(attachL[0], attachL[1]); ctx.lineTo(footL[0], footL[1]); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(attachR[0], attachR[1]); ctx.lineTo(footR[0], footR[1]); ctx.stroke();
+  ctx.fillStyle = '#b9c2cc';
+  ctx.fillRect(footL[0] - 3, footL[1] - 1, 6, 2);
+  ctx.fillRect(footR[0] - 3, footR[1] - 1, 6, 2);
+
+  ctx.beginPath();
+  ctx.moveTo(hullPts[0][0], hullPts[0][1]);
+  for (let i = 1; i < hullPts.length; i++) ctx.lineTo(hullPts[i][0], hullPts[i][1]);
+  ctx.closePath();
+  ctx.fillStyle = '#d7dee6';
+  ctx.fill();
+  ctx.strokeStyle = '#415062';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  const winW = toWorld(ship, 0, 2.5);
+  const win = worldToScreen(cam, winW[0], winW[1]);
+  ctx.beginPath();
+  ctx.arc(win[0], win[1], 3.5 * cam.zoom, 0, Math.PI * 2);
+  ctx.fillStyle = '#4ec3ff';
+  ctx.fill();
+}
+
+function drawParticles(cam){
+  for (const p of G.particles){
+    const s = worldToScreen(cam, p.x, p.y);
+    ctx.globalAlpha = clamp(p.life / p.maxLife, 0, 1);
+    ctx.fillStyle = Math.random() < 0.5 ? '#ff9933' : '#ffd24d';
+    ctx.beginPath();
+    ctx.arc(s[0], s[1], 2.2, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+}
+
+function drawOffscreenArrow(cam){
+  if (!G.ship) return;
+  const [sx, sy] = worldToScreen(cam, G.ship.x, G.ship.y);
+  if (sy < 10){
+    const x = clamp(sx, 20, 780);
+    ctx.fillStyle = '#ffd24d';
+    ctx.beginPath();
+    ctx.moveTo(x, 14); ctx.lineTo(x - 10, 30); ctx.lineTo(x + 10, 30);
+    ctx.closePath();
+    ctx.fill();
+  }
+}
+
+function drawHUD(){
+  if (!G.ship) return;
+  ctx.font = '15px monospace';
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#fff';
+  ctx.fillText('Score: ' + G.score, 10, 20);
+  ctx.fillText('Round: ' + G.round, 10, 38);
+  ctx.fillText('Ships: ' + G.ships, 10, 56);
+  ctx.fillText('Fuel: ' + Math.ceil(G.fuel), 10, 74);
+  if (G.muted){ ctx.fillStyle = '#ffd24d'; ctx.fillText('MUTED', 10, 92); }
+
+  const groundBelow = terrainHeightAt(G.terrain, clamp(G.ship.x, 0, 1000));
+  const alt = Math.max(0, G.ship.y - groundBelow);
+  ctx.textAlign = 'right';
+  ctx.fillStyle = '#fff';
+  ctx.fillText('Altitude: ' + alt.toFixed(1) + ' m', 790, 20);
+  ctx.fillStyle = Math.abs(G.ship.vx) <= 1.0 ? '#52ff6b' : '#ff5050';
+  ctx.fillText('Horiz speed: ' + G.ship.vx.toFixed(1) + ' m/s', 790, 38);
+  ctx.fillStyle = Math.abs(G.ship.vy) <= 2.0 ? '#52ff6b' : '#ff5050';
+  ctx.fillText('Vert speed: ' + G.ship.vy.toFixed(1) + ' m/s', 790, 56);
+  ctx.textAlign = 'left';
+
+  if (G.autopilot){
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#ffd24d';
+    ctx.font = 'bold 18px monospace';
+    ctx.fillText('AUTOPILOT', 400, 30);
+    ctx.textAlign = 'left';
+  }
+}
+
+function drawOverlay(title, subtitle){
+  ctx.fillStyle = 'rgba(0,0,0,0.55)';
+  ctx.fillRect(0, 0, 800, 600);
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#fff';
+  ctx.font = 'bold 36px monospace';
+  ctx.fillText(title, 400, 280);
+  ctx.font = '18px monospace';
+  ctx.fillText(subtitle, 400, 320);
+  ctx.textAlign = 'left';
+}
+
+function drawStartScreen(){
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#fff';
+  ctx.font = 'bold 42px monospace';
+  ctx.fillText('MOONFALL DESCENT', 400, 170);
+  ctx.font = '16px monospace';
+  ctx.fillText('Guide your lander safely onto a marked pad.', 400, 220);
+  ctx.fillText('Controls: Up/W thrust   Left/Right or A/D rotate', 400, 250);
+  ctx.fillText('P / Esc pause   T autopilot   M mute', 400, 275);
+  ctx.fillText('Land gently within the speed and tilt limits to score.', 400, 305);
+  ctx.font = 'bold 20px monospace';
+  ctx.fillText('Press any key or tap to launch', 400, 360);
+  ctx.textAlign = 'left';
+}
+
+function render(){
+  ctx.clearRect(0, 0, 800, 600);
+  drawBackground();
+  if (G.screen === 'start'){
+    drawStartScreen();
+    return;
+  }
+  const cam = G.camera;
+  drawTerrain(cam);
+  drawParticles(cam);
+  if (G.ship && G.outcome !== 'crashed') drawShip(cam);
+  drawOffscreenArrow(cam);
+  drawHUD();
+  if (G.screen === 'paused') drawOverlay('Paused', 'Press P or Esc to resume');
+  if (G.screen === 'landed') drawOverlay('Landed!', '+' + G.lastPoints + ' points');
+  if (G.screen === 'crashed') drawOverlay('Crashed!', G.ships > 0 ? 'Preparing next attempt...' : 'Out of ships...');
+  if (G.screen === 'gameover') drawOverlay('Game Over', 'Final score: ' + G.score + ' - press any key to restart');
+}
+
+// ---------- audio ----------
+let audioCtx = null, masterGain = null, engineGain = null;
+
+function ensureAudioStarted(){
+  if (audioCtx) return;
+  audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  masterGain = audioCtx.createGain();
+  masterGain.gain.value = G.muted ? 0 : 0.3;
+  masterGain.connect(audioCtx.destination);
+  setupEngineSound();
+}
+
+function setupEngineSound(){
+  const bufferSize = audioCtx.sampleRate * 2;
+  const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+  const data = buffer.getChannelData(0);
+  for (let i = 0; i < bufferSize; i++) data[i] = Math.random() * 2 - 1;
+  const noise = audioCtx.createBufferSource();
+  noise.buffer = buffer; noise.loop = true;
+  const filter = audioCtx.createBiquadFilter();
+  filter.type = 'lowpass'; filter.frequency.value = 300;
+  engineGain = audioCtx.createGain();
+  engineGain.gain.value = 0;
+  noise.connect(filter); filter.connect(engineGain); engineGain.connect(masterGain);
+  noise.start();
+}
+
+function playBeep(freq, dur, vol){
+  if (!audioCtx) return;
+  const osc = audioCtx.createOscillator();
+  const g = audioCtx.createGain();
+  osc.frequency.value = freq; osc.type = 'square';
+  osc.connect(g); g.connect(masterGain);
+  const t = audioCtx.currentTime;
+  g.gain.setValueAtTime(vol, t);
+  g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  osc.start(t); osc.stop(t + dur + 0.02);
+}
+
+function playLandSound(){
+  if (!audioCtx) return;
+  playBeep(523, 0.12, 0.2);
+  setTimeout(() => playBeep(659, 0.12, 0.2), 110);
+  setTimeout(() => playBeep(784, 0.18, 0.2), 220);
+}
+
+function playCrashSound(){
+  if (!audioCtx) return;
+  const bufferSize = Math.floor(audioCtx.sampleRate * 0.6);
+  const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+  const data = buffer.getChannelData(0);
+  for (let i = 0; i < bufferSize; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / bufferSize);
+  const src = audioCtx.createBufferSource(); src.buffer = buffer;
+  const filter = audioCtx.createBiquadFilter(); filter.type = 'lowpass';
+  filter.frequency.setValueAtTime(2000, audioCtx.currentTime);
+  filter.frequency.exponentialRampToValueAtTime(80, audioCtx.currentTime + 0.6);
+  const g = audioCtx.createGain(); g.gain.value = 0.4;
+  src.connect(filter); filter.connect(g); g.connect(masterGain);
+  src.start();
+}
+
+function toggleMute(){
+  G.muted = !G.muted;
+  if (masterGain) masterGain.gain.value = G.muted ? 0 : 0.3;
+}
+
+function updateAudio(dt){
+  if (!audioCtx) return;
+  if (G.screen === 'playing' && G.ship && G.ship.thrusting){
+    const target = 0.22 + Math.random() * 0.08;
+    engineGain.gain.setTargetAtTime(target, audioCtx.currentTime, 0.02);
+  } else {
+    engineGain.gain.setTargetAtTime(0, audioCtx.currentTime, 0.05);
+  }
+  if (G.screen === 'playing' && G.fuel > 0 && G.fuel < 100){
+    G.fuelWarnTimer -= dt;
+    if (G.fuelWarnTimer <= 0){ playBeep(880, 0.08, 0.15); G.fuelWarnTimer = 0.6; }
+  }
+}
+
+// ---------- input ----------
+const keys = { up: false, left: false, right: false };
+const touchInput = { thrust: false, left: false, right: false };
+
+function maybeStartFromMenu(){
+  if (G.screen === 'start' || G.screen === 'gameover') startNewGame(Math.floor(Math.random() * 1e9));
+}
+
+function togglePause(){
+  if (G.screen === 'playing') G.screen = 'paused';
+  else if (G.screen === 'paused') G.screen = 'playing';
+}
+
+function toggleAutopilot(){
+  if (G.screen === 'playing' || G.screen === 'paused'){
+    G.autopilot = !G.autopilot;
+    if (G.autopilot) chooseAutopilotPad();
+  }
+}
+
+window.addEventListener('keydown', (e) => {
+  ensureAudioStarted();
+  switch (e.code){
+    case 'ArrowUp': case 'KeyW': keys.up = true; e.preventDefault(); break;
+    case 'ArrowLeft': case 'KeyA': keys.left = true; e.preventDefault(); break;
+    case 'ArrowRight': case 'KeyD': keys.right = true; e.preventDefault(); break;
+    case 'KeyP': case 'Escape': togglePause(); break;
+    case 'KeyT': toggleAutopilot(); break;
+    case 'KeyM': toggleMute(); break;
+  }
+  maybeStartFromMenu();
+});
+window.addEventListener('keyup', (e) => {
+  switch (e.code){
+    case 'ArrowUp': case 'KeyW': keys.up = false; break;
+    case 'ArrowLeft': case 'KeyA': keys.left = false; break;
+    case 'ArrowRight': case 'KeyD': keys.right = false; break;
+  }
+});
+
+function currentPlayerInput(){
+  return {
+    thrust: keys.up || touchInput.thrust,
+    left: keys.left || touchInput.left,
+    right: keys.right || touchInput.right,
+  };
+}
+
+function bindTouchButton(el, key){
+  const start = (e) => { e.preventDefault(); ensureAudioStarted(); touchInput[key] = true; maybeStartFromMenu(); };
+  const end = (e) => { e.preventDefault(); touchInput[key] = false; };
+  el.addEventListener('touchstart', start, { passive: false });
+  el.addEventListener('touchend', end, { passive: false });
+  el.addEventListener('touchcancel', end, { passive: false });
+  el.addEventListener('mousedown', start);
+  el.addEventListener('mouseup', end);
+  el.addEventListener('mouseleave', end);
+}
+bindTouchButton(document.getElementById('btnLeft'), 'left');
+bindTouchButton(document.getElementById('btnThrust'), 'thrust');
+bindTouchButton(document.getElementById('btnRight'), 'right');
+
+if ('ontouchstart' in window || navigator.maxTouchPoints > 0){
+  document.getElementById('touchControls').style.display = 'flex';
+}
+
+canvas.addEventListener('mousedown', () => { ensureAudioStarted(); maybeStartFromMenu(); });
+canvas.addEventListener('touchstart', () => { ensureAudioStarted(); maybeStartFromMenu(); }, { passive: true });
+
+// ---------- main loop ----------
+let lastTime = null;
+let accumulator = 0;
+const FIXED_DT = 1 / 60;
+
+function frame(now){
+  if (lastTime === null) lastTime = now;
+  let dt = (now - lastTime) / 1000;
+  lastTime = now;
+  dt = Math.min(dt, 0.25);
+
+  updateCamera(dt);
+  updateParticles(dt);
+  updateTimers(dt);
+
+  if (!G.testMode && G.screen === 'playing'){
+    accumulator += dt;
+    while (accumulator >= FIXED_DT){
+      const input = G.autopilot ? autopilotInput() : currentPlayerInput();
+      coreTick(input);
+      accumulator -= FIXED_DT;
+      if (G.outcome) { accumulator = 0; break; }
+    }
+  }
+
+  updateAudio(dt);
+  render();
+  requestAnimationFrame(frame);
+}
+
+initStars();
+resize();
+requestAnimationFrame(frame);
+
+})();
+</script>
+</body>
+</html>

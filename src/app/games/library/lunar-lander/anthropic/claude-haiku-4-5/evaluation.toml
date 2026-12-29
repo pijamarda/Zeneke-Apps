@@ -1,0 +1,258 @@
+# Written by evaluate_game_results. Values in meta.toml win over these in the gallery.
+evaluator_version = 1
+date = 2026-12-28
+prompt_version = 1
+judge_model = "claude-opus-5-5"
+judge_runner_version = "2.1.354 (Claude Code)"
+judge_cost_usd = 0.23019
+judge_log = "/home/fgimenez/data/code/pijamarda-github/zeneke-apps/src/app/games/run-logs/lunar-lander/judge-anthropic-claude-haiku-4-5-20261228-192756.jsonl"
+rules_total = 26
+rules_met = 4
+rules_unknown = 0
+outcome = "broken"
+
+[[rule]]
+number = 1
+pass = true
+source = "static"
+evidence = "static.no_external: not found in the code"
+
+[[rule]]
+number = 2
+pass = true
+source = "static"
+evidence = "static.no_storage: not found in the code"
+
+[[rule]]
+number = 3
+pass = true
+source = "judge"
+evidence = "The title is the original 'LUNAR DESCENT' (lines 6, 738), and the ship is a plain rectangle hull with two line legs (lines 642-664), not the arcade art."
+
+[[rule]]
+number = 4
+pass = false
+source = "judge"
+evidence = "The game throws on load (smoke.loads: \"Cannot read properties of undefined (reading '0')\"), so 01-start.png is solid black. Also, resizeCanvas (lines 349-355) ignores devicePixelRatio and the terrain is drawn with y pointing down."
+
+[[rule]]
+number = 5
+pass = false
+source = "judge"
+evidence = "Key handlers exist (lines 217-260), but the constructor crashes and nothing is ever drawn. 03-moved.png is still solid black after holding the arrows."
+
+[[rule]]
+number = 6
+pass = false
+source = "judge"
+evidence = "Pause code exists (lines 234-243, 751-757), but 04-paused.png shows no overlay because the game throws on load."
+
+[[rule]]
+number = 7
+pass = false
+source = "judge"
+evidence = "The T toggle and the AUTOPILOT label are in the code (lines 244-248, 724-727), but they are never visible because the game crashes before its first frame."
+
+[[rule]]
+number = 8
+pass = false
+source = "judge"
+evidence = "An accumulator loop is in the code (lines 357-383), but the game loop dies on its first draw (the smoke.loads error), so the simulation never runs."
+
+[[rule]]
+number = 9
+pass = false
+source = "judge"
+evidence = "The tick order is written in simulateTick (lines 385-429), but the game never runs (01-start.png is black) and play.lander_physics was skipped because there is no hook."
+
+[[rule]]
+number = 10
+pass = false
+source = "judge"
+evidence = "The fuel logic exists (lines 157-158, 399-404), but the game never runs and play.lander_fuel was skipped."
+
+[[rule]]
+number = 11
+pass = false
+source = "judge"
+evidence = "The terrain is 100 + rng*250 (line 188), so it never goes below y=100 instead of reaching down to 20. All pads use the fixed height 150 (line 192), and the game never renders."
+
+[[rule]]
+number = 12
+pass = false
+source = "judge"
+evidence = "All pads are forced to y=150 (line 192), and each pad's height is read from a single terrain index (line 202). Nothing renders on screen and play.lander_pads was skipped."
+
+[[rule]]
+number = 13
+pass = false
+source = "judge"
+evidence = "The start position uses a separate rng (lines 151-158), but the game never reaches play (black screenshots), and play.lander_start was skipped."
+
+[[rule]]
+number = 14
+pass = false
+source = "judge"
+evidence = "Collision only checks the 4 hull corners and the 2 feet as points against the terrain (lines 460-497), not the edges of the shape. The leg struts are not tested, and the game does not run."
+
+[[rule]]
+number = 15
+pass = false
+source = "judge"
+evidence = "Feet only count as touching within 1 m (line 480). If only one foot touches, or a foot touches off a pad, the outcome is not set, so the landing rule is not applied on first touch. The game does not run."
+
+[[rule]]
+number = 16
+pass = false
+source = "judge"
+evidence = "The left and right edges are clamped (lines 418-425), but there is no off-screen arrow above the top anywhere in the draw code."
+
+[[rule]]
+number = 17
+pass = false
+source = "judge"
+evidence = "Zoom jumps straight from 1 to 2 (line 595) instead of easing, so it is not smooth. The camera also mixes world y with screen y (line 600)."
+
+[[rule]]
+number = 18
+pass = false
+source = "judge"
+evidence = "01-start.png is solid black, so no start screen is shown, and the game crashes on load (smoke.loads fail)."
+
+[[rule]]
+number = 19
+pass = false
+source = "judge"
+evidence = "The scoring formula is at line 512, but the game never runs. The next round does not start by itself and needs a click (lines 838-840)."
+
+[[rule]]
+number = 20
+pass = false
+source = "judge"
+evidence = "The HUD code is at lines 698-722, but no HUD is visible in any screenshot because the game crashes on load."
+
+[[rule]]
+number = 21
+pass = false
+source = "judge"
+evidence = "autopilotUpdate returns only thrust/left/right (lines 538-582), but the autopilot can never run because the game crashes and there is no hook."
+
+[[rule]]
+number = 22
+pass = false
+source = "judge"
+evidence = "play.lander_autopilot was skipped because window.lander does not exist, and the simple heuristic (lines 569-579) is not shown to land."
+
+[[rule]]
+number = 23
+pass = false
+source = "judge"
+evidence = "The engine sound is a new 80 ms blip every tick (lines 321-325), not a rumble. More importantly, the game crashes on load, so no sound can ever play."
+
+[[rule]]
+number = 24
+pass = false
+source = "judge"
+evidence = "The flame and particle code exists (lines 666-678, 523-535), but nothing renders. All screenshots are black."
+
+[[rule]]
+number = 25
+pass = true
+source = "judge"
+evidence = "A controls comment is at the top (line 29), and the code is organised into readable class methods."
+
+[[rule]]
+number = 26
+pass = false
+source = "play"
+evidence = "play.lander_hook: window.lander is not exposed"
+
+[[check]]
+id = "static.no_storage"
+status = "pass"
+evidence = "not found in the code"
+
+[[check]]
+id = "static.no_external"
+status = "pass"
+evidence = "not found in the code"
+
+[[check]]
+id = "static.web_audio"
+status = "pass"
+evidence = "line 308: this.audioContext = new (window.AudioContext || window.webkitAudioContext)();"
+
+[[check]]
+id = "static.canvas"
+status = "pass"
+evidence = "line 27: <canvas id=\"canvas\"></canvas>"
+
+[[check]]
+id = "smoke.loads"
+status = "fail"
+evidence = "Cannot read properties of undefined (reading '0')"
+
+[[check]]
+id = "smoke.draws"
+status = "fail"
+evidence = "the start screen is a single flat colour"
+
+[[check]]
+id = "smoke.reacts"
+status = "fail"
+evidence = "the picture never changed after input"
+
+[[check]]
+id = "play.lander_hook"
+status = "fail"
+evidence = "window.lander is not exposed"
+
+[[check]]
+id = "play.start_to_playing"
+status = "skip"
+evidence = "no window.lander"
+
+[[check]]
+id = "play.pause"
+status = "skip"
+evidence = "no window.lander"
+
+[[check]]
+id = "play.lander_thrust_key"
+status = "skip"
+evidence = "no window.lander"
+
+[[check]]
+id = "play.lander_physics"
+status = "skip"
+evidence = "no window.lander"
+
+[[check]]
+id = "play.lander_fuel"
+status = "skip"
+evidence = "no window.lander"
+
+[[check]]
+id = "play.lander_terrain"
+status = "skip"
+evidence = "no window.lander"
+
+[[check]]
+id = "play.lander_pads"
+status = "skip"
+evidence = "no window.lander"
+
+[[check]]
+id = "play.lander_start"
+status = "skip"
+evidence = "no window.lander"
+
+[[check]]
+id = "play.lander_landing"
+status = "skip"
+evidence = "no window.lander"
+
+[[check]]
+id = "play.lander_autopilot"
+status = "skip"
+evidence = "no window.lander"

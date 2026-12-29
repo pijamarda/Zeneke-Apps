@@ -1,0 +1,847 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Lunar Descent</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            width: 100vw;
+            height: 100vh;
+            background: #000;
+            font-family: monospace;
+            overflow: hidden;
+        }
+        #canvas {
+            display: block;
+            background: #000;
+            image-rendering: crisp-edges;
+        }
+    </style>
+</head>
+<body>
+<canvas id="canvas"></canvas>
+<script>
+// CONTROLS: Up/W = Thrust | Left/Right or A/D = Rotate | P/Esc = Pause | T = Autopilot | M = Mute
+
+class SeededRandom {
+    constructor(seed) {
+        this.seed = seed >>> 0;
+    }
+    next() {
+        this.seed = (this.seed * 1103515245 + 12345) & 0x7fffffff;
+        return this.seed / 0x7fffffff;
+    }
+}
+
+class Game {
+    constructor() {
+        this.canvas = document.getElementById('canvas');
+        this.ctx = this.canvas.getContext('2d');
+        this.logicalWidth = 800;
+        this.logicalHeight = 600;
+        this.worldWidth = 1000;
+        this.worldHeight = 750;
+        this.tickRate = 1/60;
+        this.accumulator = 0;
+        this.muted = false;
+        this.audioContext = null;
+        this.firstInputDone = false;
+        this.testMode = false;
+        this.autopilot = false;
+        this.particles = [];
+        this.lowFuelWarningTime = 0;
+
+        this.reset(0);
+        this.setupControls();
+        this.resizeCanvas();
+        window.addEventListener('resize', () => this.resizeCanvas());
+
+        this.lastLoopTime = performance.now();
+        this.gameLoop();
+
+        window.lander = {
+            reset: (seed) => this.testReset(seed),
+            place: (pos) => this.testPlace(pos),
+            step: (ticks, input) => this.testStep(ticks, input),
+            setAutopilot: (on) => { this.autopilot = on; },
+            state: () => this.testState()
+        };
+    }
+
+    testReset(seed) {
+        this.testMode = true;
+        this.accumulator = 0;
+        this.reset(seed);
+        this.screen = 'playing';
+        this.startRound();
+    }
+
+    testPlace(pos) {
+        this.x = pos.x;
+        this.y = pos.y;
+        this.vx = pos.vx;
+        this.vy = pos.vy;
+        this.angle = pos.angle;
+        this.outcome = null;
+        this.padLanded = null;
+    }
+
+    testStep(ticks, input) {
+        if (!input) input = {};
+        const thrust = input.thrust || false;
+        const left = input.left || false;
+        const right = input.right || false;
+
+        for (let i = 0; i < ticks && this.outcome === null; i++) {
+            this.simulateTick(thrust, left, right);
+            if (this.outcome !== null) break;
+        }
+        return this.testState();
+    }
+
+    testState() {
+        const groundY = this.getTerrainYAtX(this.x);
+        return {
+            screen: this.screen,
+            tick: this.tick,
+            round: this.round,
+            score: this.score,
+            ships: this.ships,
+            fuel: Math.floor(this.fuel),
+            x: this.x,
+            y: this.y,
+            vx: this.vx,
+            vy: this.vy,
+            angle: this.angle,
+            outcome: this.outcome,
+            pad: this.padLanded,
+            terrain: this.terrain.map(p => [p[0], this.worldHeight - p[1]]),
+            pads: this.pads.map(p => ({
+                x1: p.x1,
+                x2: p.x2,
+                y: this.worldHeight - p.y,
+                multiplier: p.multiplier
+            }))
+        };
+    }
+
+    reset(seed) {
+        this.seed = seed;
+        this.rng = new SeededRandom(seed);
+        this.screen = 'start';
+        this.score = 0;
+        this.ships = 3;
+        this.round = 1;
+        this.tick = 0;
+        this.outcome = null;
+        this.padLanded = null;
+        this.accumulator = 0;
+        this.particles = [];
+        this.autopilot = false;
+        this.generateTerrain();
+    }
+
+    startRound() {
+        this.generateTerrain();
+        const rng = new SeededRandom(this.seed + this.round * 100000);
+        this.x = 200 + rng.next() * 600;
+        this.y = 650;
+        this.vx = -15 + rng.next() * 30;
+        this.vy = 0;
+        this.angle = 0;
+        this.fuel = 1000 - (this.round - 1) * 100;
+        this.fuel = Math.max(500, this.fuel);
+        this.outcome = null;
+        this.padLanded = null;
+        this.tick = 0;
+        this.particles = [];
+        this.screen = 'playing';
+    }
+
+    generateTerrain() {
+        this.terrain = [];
+        this.pads = [];
+        const rng = new SeededRandom(this.seed + this.round * 100);
+
+        const padSpecs = [
+            { width: 20, mult: 5 },
+            { width: 35, mult: 3 },
+            { width: 60, mult: 2 }
+        ];
+
+        const padPositions = [];
+        for (let i = 0; i < 3; i++) {
+            let x;
+            do {
+                x = 50 + rng.next() * (this.worldWidth - 100);
+            } while (padPositions.some(p => Math.abs(p.x - x) < 100));
+            padPositions.push({ x, ...padSpecs[i] });
+        }
+
+        for (let i = 0; i <= 100; i++) {
+            const x = i * 10;
+            let y = 100 + rng.next() * 250;
+
+            for (const pad of padPositions) {
+                if (x >= pad.x - pad.width/2 && x <= pad.x + pad.width/2) {
+                    y = pad.y || 150;
+                    break;
+                }
+            }
+
+            this.terrain.push([x, y]);
+        }
+
+        for (const pad of padPositions.sort((a, b) => a.x - b.x)) {
+            const idx = Math.floor(pad.x / 10);
+            const padY = this.terrain[Math.max(0, Math.min(100, idx))][1];
+            this.pads.push({
+                x1: pad.x - pad.width / 2,
+                x2: pad.x + pad.width / 2,
+                y: padY,
+                multiplier: pad.mult
+            });
+        }
+    }
+
+    setupControls() {
+        this.thrustPressed = false;
+        this.leftPressed = false;
+        this.rightPressed = false;
+
+        window.addEventListener('keydown', (e) => {
+            const key = e.key.toLowerCase();
+            if (key === 'arrowup' || key === 'w') {
+                this.thrustPressed = true;
+                this.ensureAudioContext();
+                e.preventDefault();
+            }
+            if (key === 'arrowleft' || key === 'a') {
+                this.leftPressed = true;
+                this.ensureAudioContext();
+                e.preventDefault();
+            }
+            if (key === 'arrowright' || key === 'd') {
+                this.rightPressed = true;
+                this.ensureAudioContext();
+                e.preventDefault();
+            }
+            if (key === 'p') {
+                if (this.screen === 'playing') this.screen = 'paused';
+                else if (this.screen === 'paused') this.screen = 'playing';
+                e.preventDefault();
+            }
+            if (key === 'escape') {
+                if (this.screen === 'playing') this.screen = 'paused';
+                else if (this.screen === 'paused') this.screen = 'playing';
+                e.preventDefault();
+            }
+            if (key === 't') {
+                this.autopilot = !this.autopilot;
+                this.ensureAudioContext();
+                e.preventDefault();
+            }
+            if (key === 'm') {
+                this.muted = !this.muted;
+                e.preventDefault();
+            }
+        });
+
+        window.addEventListener('keyup', (e) => {
+            const key = e.key.toLowerCase();
+            if (key === 'arrowup' || key === 'w') this.thrustPressed = false;
+            if (key === 'arrowleft' || key === 'a') this.leftPressed = false;
+            if (key === 'arrowright' || key === 'd') this.rightPressed = false;
+        });
+
+        this.canvas.addEventListener('touchstart', (e) => {
+            this.ensureAudioContext();
+            const rect = this.canvas.getBoundingClientRect();
+            for (let touch of e.touches) {
+                this.handleTouchInput(touch.clientX - rect.left, touch.clientY - rect.top, true);
+            }
+            e.preventDefault();
+        });
+
+        this.canvas.addEventListener('touchmove', (e) => {
+            const rect = this.canvas.getBoundingClientRect();
+            this.thrustPressed = this.leftPressed = this.rightPressed = false;
+            for (let touch of e.touches) {
+                this.handleTouchInput(touch.clientX - rect.left, touch.clientY - rect.top, true);
+            }
+            e.preventDefault();
+        });
+
+        this.canvas.addEventListener('touchend', (e) => {
+            this.thrustPressed = this.leftPressed = this.rightPressed = false;
+            e.preventDefault();
+        });
+    }
+
+    handleTouchInput(x, y, pressed) {
+        const scale = Math.min(this.canvas.width / this.logicalWidth, this.canvas.height / this.logicalHeight);
+        const m = 10 * scale;
+        const s = 60 * scale;
+
+        if (x >= this.canvas.width / 2 - s / 2 && x <= this.canvas.width / 2 + s / 2 &&
+            y >= m && y <= m + s) {
+            this.thrustPressed = pressed;
+        }
+        if (x >= m && x <= m + s && y >= this.canvas.height - m - s && y <= this.canvas.height - m) {
+            this.leftPressed = pressed;
+        }
+        if (x >= this.canvas.width - m - s && x <= this.canvas.width - m &&
+            y >= this.canvas.height - m - s && y <= this.canvas.height - m) {
+            this.rightPressed = pressed;
+        }
+    }
+
+    ensureAudioContext() {
+        if (!this.firstInputDone) {
+            this.firstInputDone = true;
+            if (!this.audioContext) {
+                this.audioContext = new (window.AudioContext || window.webkitAudioContext)();
+            }
+        }
+    }
+
+    playSound(type) {
+        if (this.muted || !this.audioContext) return;
+        const now = this.audioContext.currentTime;
+        const osc = this.audioContext.createOscillator();
+        const gain = this.audioContext.createGain();
+        osc.connect(gain);
+        gain.connect(this.audioContext.destination);
+
+        if (type === 'engine') {
+            osc.frequency.value = 150 + Math.random() * 50;
+            gain.gain.setValueAtTime(0.08, now);
+            osc.start(now);
+            osc.stop(now + 0.08);
+        } else if (type === 'explosion') {
+            osc.type = 'sawtooth';
+            osc.frequency.setValueAtTime(400, now);
+            osc.frequency.exponentialRampToValueAtTime(50, now + 0.4);
+            gain.gain.setValueAtTime(0.2, now);
+            gain.gain.exponentialRampToValueAtTime(0.01, now + 0.4);
+            osc.start(now);
+            osc.stop(now + 0.4);
+        } else if (type === 'landing') {
+            osc.frequency.value = 220;
+            gain.gain.setValueAtTime(0.08, now);
+            gain.gain.linearRampToValueAtTime(0, now + 0.2);
+            osc.start(now);
+            osc.stop(now + 0.2);
+        } else if (type === 'lowfuel') {
+            osc.frequency.setValueAtTime(400, now);
+            gain.gain.setValueAtTime(0.05, now);
+            gain.gain.linearRampToValueAtTime(0, now + 0.15);
+            osc.start(now);
+            osc.stop(now + 0.15);
+        }
+    }
+
+    resizeCanvas() {
+        const w = window.innerWidth;
+        const h = window.innerHeight;
+        const scale = Math.min(w / this.logicalWidth, h / this.logicalHeight);
+        this.canvas.width = this.logicalWidth * scale;
+        this.canvas.height = this.logicalHeight * scale;
+    }
+
+    update(dt) {
+        if (this.screen !== 'playing' || this.testMode) return;
+
+        this.accumulator += dt;
+        while (this.accumulator >= this.tickRate) {
+            let thrust = this.thrustPressed;
+            let left = this.leftPressed;
+            let right = this.rightPressed;
+
+            if (this.autopilot) {
+                ({ thrust, left, right } = this.autopilotUpdate());
+            }
+
+            this.simulateTick(thrust, left, right);
+
+            if (this.outcome !== null) {
+                if (this.outcome === 'landed') {
+                    this.screen = 'landed';
+                } else if (this.outcome === 'crashed') {
+                    this.ships--;
+                    this.screen = this.ships > 0 ? 'crashed' : 'gameover';
+                }
+            }
+
+            this.accumulator -= this.tickRate;
+        }
+    }
+
+    simulateTick(thrust, left, right) {
+        this.tick++;
+
+        // Rotate
+        const rotSpeed = 90;
+        const dAngle = rotSpeed * this.tickRate;
+        if (left) this.angle = Math.max(-90, this.angle - dAngle);
+        if (right) this.angle = Math.min(90, this.angle + dAngle);
+
+        // Velocity with gravity and thrust
+        const angleRad = this.angle * Math.PI / 180;
+        const ax = 4.0 * Math.sin(angleRad);
+        const ay = 4.0 * Math.cos(angleRad);
+
+        if (thrust && this.fuel > 0) {
+            this.vx += ax * this.tickRate;
+            this.vy += ay * this.tickRate;
+            const fuelBurn = 10 * this.tickRate;
+            this.fuel -= fuelBurn;
+            if (this.fuel < 0) this.fuel = 0;
+            this.playSound('engine');
+            if (this.fuel < 100 && Math.random() < 0.1) {
+                this.playSound('lowfuel');
+            }
+        }
+
+        this.vy -= 1.62 * this.tickRate;
+
+        // Position
+        this.x += this.vx * this.tickRate;
+        this.y += this.vy * this.tickRate;
+
+        // Bounds
+        if (this.x < 0) {
+            this.x = 0;
+            this.vx = 0;
+        }
+        if (this.x > this.worldWidth) {
+            this.x = this.worldWidth;
+            this.vx = 0;
+        }
+
+        // Collision
+        this.checkCollision();
+    }
+
+    getShipPolygon() {
+        const hx = 4;
+        const h1 = 3;
+        const h2 = 6;
+        const angleRad = this.angle * Math.PI / 180;
+        const cos = Math.cos(angleRad);
+        const sin = Math.sin(angleRad);
+
+        const points = [
+            [-hx, -h1], [hx, -h1], [hx, h2], [-hx, h2],
+            [-5, -5], [5, -5]
+        ];
+
+        return points.map(p => [
+            this.x + p[0] * cos - p[1] * sin,
+            this.y + p[0] * sin + p[1] * cos
+        ]);
+    }
+
+    getTerrainYAtX(x) {
+        if (x < 0 || x > this.worldWidth) return -1000;
+        const idx = Math.floor(x / 10);
+        if (idx < 0 || idx >= this.terrain.length - 1) return -1000;
+        const p1 = this.terrain[idx];
+        const p2 = this.terrain[idx + 1];
+        const frac = (x - p1[0]) / (p2[0] - p1[0]);
+        return p1[1] + (p2[1] - p1[1]) * frac;
+    }
+
+    checkCollision() {
+        const polygon = this.getShipPolygon();
+        const hull = polygon.slice(0, 4);
+        const feet = polygon.slice(4, 6);
+
+        for (let i = 0; i < hull.length; i++) {
+            const p = hull[i];
+            const groundY = this.getTerrainYAtX(p[0]);
+            if (p[1] <= groundY) {
+                this.crash();
+                return;
+            }
+        }
+
+        let foot1Pad = -1, foot2Pad = -1;
+        let foot1OnGround = false, foot2OnGround = false;
+
+        for (let i = 0; i < feet.length; i++) {
+            const p = feet[i];
+            const groundY = this.getTerrainYAtX(p[0]);
+            if (Math.abs(p[1] - groundY) < 1) {
+                if (i === 0) {
+                    foot1OnGround = true;
+                    for (let j = 0; j < this.pads.length; j++) {
+                        if (p[0] >= this.pads[j].x1 && p[0] <= this.pads[j].x2) {
+                            foot1Pad = j;
+                        }
+                    }
+                } else {
+                    foot2OnGround = true;
+                    for (let j = 0; j < this.pads.length; j++) {
+                        if (p[0] >= this.pads[j].x1 && p[0] <= this.pads[j].x2) {
+                            foot2Pad = j;
+                        }
+                    }
+                }
+            }
+        }
+
+        if (foot1OnGround && foot2OnGround && foot1Pad === foot2Pad && foot1Pad >= 0) {
+            if (Math.abs(this.vy) <= 2.0 && Math.abs(this.vx) <= 1.0 && Math.abs(this.angle) <= 8) {
+                this.land(foot1Pad);
+            } else {
+                this.crash();
+            }
+        }
+    }
+
+    land(padIndex) {
+        this.outcome = 'landed';
+        this.padLanded = padIndex;
+        const pad = this.pads[padIndex];
+        const points = 50 * pad.multiplier + Math.floor(this.fuel / 10);
+        this.score += points;
+        this.playSound('landing');
+    }
+
+    crash() {
+        this.outcome = 'crashed';
+        this.playSound('explosion');
+        this.createExplosion();
+    }
+
+    createExplosion() {
+        for (let i = 0; i < 20; i++) {
+            const angle = Math.random() * Math.PI * 2;
+            const speed = 50 + Math.random() * 100;
+            this.particles.push({
+                x: this.x,
+                y: this.y,
+                vx: Math.cos(angle) * speed,
+                vy: Math.sin(angle) * speed,
+                life: 1,
+                size: 2 + Math.random() * 3
+            });
+        }
+    }
+
+    autopilotUpdate() {
+        const groundY = this.getTerrainYAtX(this.x);
+        const altitude = this.y - groundY;
+
+        let bestPad = this.pads[0];
+        let bestDist = Math.abs(this.x - (bestPad.x1 + bestPad.x2) / 2) + Math.abs(this.vx) * 50;
+
+        for (const pad of this.pads) {
+            const padMid = (pad.x1 + pad.x2) / 2;
+            const dist = Math.abs(this.x - padMid) + Math.abs(this.vx) * 50;
+            if (dist < bestDist) {
+                bestDist = dist;
+                bestPad = pad;
+            }
+        }
+
+        let targetX = (bestPad.x1 + bestPad.x2) / 2;
+        if (this.vx > 0 && this.x < targetX - 10) targetX = bestPad.x1 + 5;
+        else if (this.vx < 0 && this.x > targetX + 10) targetX = bestPad.x2 - 5;
+
+        const dx = targetX - this.x;
+        const altitudeFactor = Math.max(10, altitude);
+        const targetAngle = Math.atan2(dx, altitudeFactor) * 180 / Math.PI;
+        const targetAngleClamped = Math.max(-90, Math.min(90, targetAngle));
+
+        let left = false, right = false, thrust = false;
+
+        const angleDiff = this.angle - targetAngleClamped;
+        if (angleDiff > 2) left = true;
+        else if (angleDiff < -2) right = true;
+
+        const needsThrust = altitude > 100 || this.vy < -2.5 || Math.abs(dx) > 20;
+        const landingZone = altitude < 100 && altitude > 5;
+
+        if (needsThrust) {
+            thrust = true;
+        } else if (landingZone) {
+            if (this.vy < -1.0) thrust = true;
+            else if (Math.abs(this.vx) > 0.5) thrust = true;
+        } else if (altitude <= 5 && this.vy < 0) {
+            thrust = true;
+        }
+
+        return { thrust, left, right };
+    }
+
+    draw() {
+        const scale = Math.min(this.canvas.width / this.logicalWidth, this.canvas.height / this.logicalHeight);
+        this.ctx.save();
+        this.ctx.scale(scale, scale);
+
+        this.ctx.fillStyle = '#000';
+        this.ctx.fillRect(0, 0, this.logicalWidth, this.logicalHeight);
+
+        const groundY = this.getTerrainYAtX(this.x);
+        const altitude = Math.max(0, this.y - groundY);
+        let cameraZoom = 1;
+        if (altitude < 100) cameraZoom = 2;
+
+        const halfW = this.logicalWidth / 2 / cameraZoom;
+        const halfH = this.logicalHeight / 2 / cameraZoom;
+        let cameraX = this.x - halfW;
+        let cameraY = this.y - halfH;
+        cameraX = Math.max(0, Math.min(this.worldWidth - this.logicalWidth / cameraZoom, cameraX));
+        cameraY = Math.max(0, Math.min(this.worldHeight - this.logicalHeight / cameraZoom, cameraY));
+
+        this.ctx.save();
+        this.ctx.scale(cameraZoom, cameraZoom);
+        this.ctx.translate(-cameraX, -cameraY);
+
+        this.drawTerrain();
+        this.drawShip();
+        this.drawParticles();
+
+        this.ctx.restore();
+
+        this.drawStats();
+        this.drawOverlay();
+        this.drawTouchButtons(scale);
+
+        this.ctx.restore();
+    }
+
+    drawTerrain() {
+        this.ctx.strokeStyle = '#00ff00';
+        this.ctx.lineWidth = 1;
+        this.ctx.beginPath();
+        for (let i = 0; i < this.terrain.length; i++) {
+            const p = this.terrain[i];
+            if (i === 0) this.ctx.moveTo(p[0], this.worldHeight - p[1]);
+            else this.ctx.lineTo(p[0], this.worldHeight - p[1]);
+        }
+        this.ctx.stroke();
+
+        for (const pad of this.pads) {
+            this.ctx.fillStyle = '#ff0000';
+            this.ctx.fillRect(pad.x1, this.worldHeight - pad.y - 2, pad.x2 - pad.x1, 4);
+            this.ctx.fillStyle = '#ffff00';
+            this.ctx.font = '10px monospace';
+            this.ctx.textAlign = 'center';
+            this.ctx.fillText(pad.multiplier.toString(), (pad.x1 + pad.x2) / 2, this.worldHeight - pad.y - 10);
+        }
+    }
+
+    drawShip() {
+        const polygon = this.getShipPolygon();
+        const hull = polygon.slice(0, 4);
+        const feet = polygon.slice(4, 6);
+
+        this.ctx.strokeStyle = '#00ffff';
+        this.ctx.lineWidth = 2;
+        this.ctx.beginPath();
+        for (let i = 0; i < hull.length; i++) {
+            const p = hull[i];
+            if (i === 0) this.ctx.moveTo(p[0], this.worldHeight - p[1]);
+            else this.ctx.lineTo(p[0], this.worldHeight - p[1]);
+        }
+        this.ctx.closePath();
+        this.ctx.stroke();
+
+        this.ctx.lineWidth = 1;
+        for (const foot of feet) {
+            this.ctx.beginPath();
+            this.ctx.moveTo(this.x, this.worldHeight - this.y);
+            this.ctx.lineTo(foot[0], this.worldHeight - foot[1]);
+            this.ctx.stroke();
+        }
+
+        if (this.thrustPressed && this.fuel > 0 && this.screen === 'playing') {
+            const angleRad = this.angle * Math.PI / 180;
+            const flameLen = 5 + Math.random() * 7;
+            const baseX = this.x - flameLen * Math.sin(angleRad);
+            const baseY = this.y - flameLen * Math.cos(angleRad);
+
+            this.ctx.strokeStyle = '#ff8800';
+            this.ctx.lineWidth = 2 + Math.random() * 2;
+            this.ctx.beginPath();
+            this.ctx.moveTo(this.x, this.worldHeight - this.y);
+            this.ctx.lineTo(baseX, this.worldHeight - baseY);
+            this.ctx.stroke();
+        }
+    }
+
+    drawParticles() {
+        for (let i = this.particles.length - 1; i >= 0; i--) {
+            const p = this.particles[i];
+            p.x += p.vx * this.tickRate;
+            p.y += p.vy * this.tickRate;
+            p.vy -= 1.62 * this.tickRate;
+            p.life -= 0.016;
+
+            if (p.life <= 0) {
+                this.particles.splice(i, 1);
+            } else {
+                this.ctx.fillStyle = `rgba(255, 136, 0, ${p.life})`;
+                this.ctx.fillRect(p.x, this.worldHeight - p.y, p.size, p.size);
+            }
+        }
+    }
+
+    drawStats() {
+        const groundY = this.getTerrainYAtX(this.x);
+        const altitude = Math.max(0, this.y - groundY);
+
+        this.ctx.fillStyle = '#00ff00';
+        this.ctx.font = 'bold 14px monospace';
+        this.ctx.textAlign = 'left';
+
+        let y = 20;
+        this.ctx.fillText(`Score: ${this.score}`, 10, y);
+        y += 20;
+        this.ctx.fillText(`Round: ${this.round}`, 10, y);
+        y += 20;
+        this.ctx.fillText(`Ships: ${this.ships}`, 10, y);
+        y += 20;
+        this.ctx.fillText(`Fuel: ${Math.floor(this.fuel)}`, 10, y);
+        y += 20;
+        this.ctx.fillText(`Alt: ${Math.floor(altitude)}m`, 10, y);
+
+        y += 20;
+        this.ctx.fillStyle = Math.abs(this.vy) <= 2.0 ? '#00ff00' : '#ff0000';
+        this.ctx.fillText(`V: ${this.vy.toFixed(1)}m/s`, 10, y);
+        y += 20;
+        this.ctx.fillStyle = Math.abs(this.vx) <= 1.0 ? '#00ff00' : '#ff0000';
+        this.ctx.fillText(`H: ${this.vx.toFixed(1)}m/s`, 10, y);
+
+        if (this.autopilot) {
+            this.ctx.fillStyle = '#ffff00';
+            this.ctx.fillText('AUTOPILOT', 10, this.logicalHeight - 10);
+        }
+    }
+
+    drawOverlay() {
+        if (this.screen === 'start') {
+            this.ctx.fillStyle = 'rgba(0, 0, 0, 0.8)';
+            this.ctx.fillRect(0, 0, this.logicalWidth, this.logicalHeight);
+
+            this.ctx.fillStyle = '#00ff00';
+            this.ctx.font = 'bold 32px monospace';
+            this.ctx.textAlign = 'center';
+            this.ctx.fillText('LUNAR DESCENT', this.logicalWidth / 2, 100);
+
+            this.ctx.font = '12px monospace';
+            this.ctx.fillStyle = '#00ffff';
+            let y = 180;
+            this.ctx.fillText('UP/W: Thrust | A/D or Arrows: Rotate', this.logicalWidth / 2, y);
+            y += 25;
+            this.ctx.fillText('P or ESC: Pause | T: Autopilot | M: Mute', this.logicalWidth / 2, y);
+
+            this.ctx.fillStyle = '#ffff00';
+            this.ctx.font = 'bold 16px monospace';
+            y += 50;
+            this.ctx.fillText('Click to Start', this.logicalWidth / 2, y);
+        } else if (this.screen === 'paused') {
+            this.ctx.fillStyle = 'rgba(0, 0, 0, 0.8)';
+            this.ctx.fillRect(0, 0, this.logicalWidth, this.logicalHeight);
+            this.ctx.fillStyle = '#ffff00';
+            this.ctx.font = 'bold 32px monospace';
+            this.ctx.textAlign = 'center';
+            this.ctx.fillText('PAUSED', this.logicalWidth / 2, this.logicalHeight / 2);
+        } else if (this.screen === 'crashed') {
+            this.ctx.fillStyle = 'rgba(0, 0, 0, 0.8)';
+            this.ctx.fillRect(0, 0, this.logicalWidth, this.logicalHeight);
+            this.ctx.fillStyle = '#ff0000';
+            this.ctx.font = 'bold 32px monospace';
+            this.ctx.textAlign = 'center';
+            this.ctx.fillText('CRASHED', this.logicalWidth / 2, this.logicalHeight / 2);
+        } else if (this.screen === 'landed') {
+            this.ctx.fillStyle = 'rgba(0, 0, 0, 0.8)';
+            this.ctx.fillRect(0, 0, this.logicalWidth, this.logicalHeight);
+            this.ctx.fillStyle = '#00ff00';
+            this.ctx.font = 'bold 32px monospace';
+            this.ctx.textAlign = 'center';
+            this.ctx.fillText('LANDED', this.logicalWidth / 2, this.logicalHeight / 2);
+            const pad = this.pads[this.padLanded];
+            const points = 50 * pad.multiplier + Math.floor(this.fuel / 10);
+            this.ctx.fillStyle = '#ffff00';
+            this.ctx.font = 'bold 16px monospace';
+            this.ctx.fillText(`+${points} Points`, this.logicalWidth / 2, this.logicalHeight / 2 + 50);
+        } else if (this.screen === 'gameover') {
+            this.ctx.fillStyle = 'rgba(0, 0, 0, 0.8)';
+            this.ctx.fillRect(0, 0, this.logicalWidth, this.logicalHeight);
+            this.ctx.fillStyle = '#ff0000';
+            this.ctx.font = 'bold 32px monospace';
+            this.ctx.textAlign = 'center';
+            this.ctx.fillText('GAME OVER', this.logicalWidth / 2, this.logicalHeight / 2 - 40);
+            this.ctx.fillStyle = '#ffff00';
+            this.ctx.font = 'bold 16px monospace';
+            this.ctx.fillText(`Final Score: ${this.score}`, this.logicalWidth / 2, this.logicalHeight / 2 + 20);
+        }
+    }
+
+    drawTouchButtons(scale) {
+        if (window.ontouchstart === undefined) return;
+
+        const m = 10 * scale;
+        const s = 60 * scale;
+
+        this.ctx.fillStyle = 'rgba(0, 255, 255, 0.3)';
+        this.ctx.strokeStyle = '#00ffff';
+        this.ctx.lineWidth = 2;
+
+        this.ctx.fillRect(this.canvas.width / 2 - s / 2, m, s, s);
+        this.ctx.strokeRect(this.canvas.width / 2 - s / 2, m, s, s);
+        this.ctx.fillRect(m, this.canvas.height - m - s, s, s);
+        this.ctx.strokeRect(m, this.canvas.height - m - s, s, s);
+        this.ctx.fillRect(this.canvas.width - m - s, this.canvas.height - m - s, s, s);
+        this.ctx.strokeRect(this.canvas.width - m - s, this.canvas.height - m - s, s, s);
+
+        this.ctx.fillStyle = '#00ffff';
+        this.ctx.font = '16px monospace';
+        this.ctx.textAlign = 'center';
+        this.ctx.textBaseline = 'middle';
+        this.ctx.fillText('▲', this.canvas.width / 2, m + s / 2);
+        this.ctx.fillText('◄', m + s / 2, this.canvas.height - m - s / 2);
+        this.ctx.fillText('►', this.canvas.width - m - s / 2, this.canvas.height - m - s / 2);
+    }
+
+    gameLoop() {
+        const now = performance.now();
+        if (this.lastLoopTime !== undefined) {
+            let dt = (now - this.lastLoopTime) / 1000;
+            dt = Math.min(dt, 0.032);
+            this.update(dt);
+        }
+        this.lastLoopTime = now;
+
+        this.draw();
+        requestAnimationFrame(() => this.gameLoop());
+    }
+}
+
+const game = new Game();
+
+document.getElementById('canvas').addEventListener('click', () => {
+    if (game.screen === 'start') {
+        game.screen = 'playing';
+        game.startRound();
+    } else if (game.screen === 'crashed') {
+        game.startRound();
+    } else if (game.screen === 'landed') {
+        game.round++;
+        game.startRound();
+    } else if (game.screen === 'gameover') {
+        game.reset(0);
+    }
+});
+</script>
+</body>
+</html>

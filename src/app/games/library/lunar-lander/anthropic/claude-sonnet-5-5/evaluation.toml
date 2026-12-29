@@ -1,0 +1,264 @@
+# Written by evaluate_game_results. Values in meta.toml win over these in the gallery.
+evaluator_version = 1
+date = 2026-12-28
+prompt_version = 1
+judge_model = "claude-opus-5-5"
+judge_runner_version = "2.1.354 (Claude Code)"
+judge_cost_usd = 0.2859214
+judge_log = "/home/fgimenez/data/code/pijamarda-github/zeneke-apps/src/app/games/run-logs/lunar-lander/judge-anthropic-claude-sonnet-5-5-20261228-192948.jsonl"
+rules_total = 26
+rules_met = 26
+rules_unknown = 0
+outcome = "first-try"
+
+[[rule]]
+number = 1
+pass = true
+source = "static"
+evidence = "static.no_external: not found in the code"
+
+[[rule]]
+number = 2
+pass = true
+source = "static"
+evidence = "static.no_storage: not found in the code"
+
+[[rule]]
+number = 3
+pass = true
+source = "judge"
+evidence = "The title is the original 'HALCYON DESCENT' (lines 6 and 486). The ship is a custom pentagon hull with a blue window and an orange stripe (lines 39 and 395-403), as 01-start.png shows."
+
+[[rule]]
+number = 4
+pass = true
+source = "judge"
+evidence = "The canvas is 800x600 (line 19). resize() on lines 348-354 scales it to fit while keeping the aspect ratio and multiplies by devicePixelRatio. Line 408 maps to the 800x600 logical space, and sx/sy on lines 358-359 map a 1000x750 y-up world."
+
+[[rule]]
+number = 5
+pass = true
+source = "judge"
+evidence = "humanInput() on lines 325-331 maps ArrowUp/W, ArrowLeft/A and ArrowRight/D. Lines 334-345 show three touch buttons on touch devices. The lander_thrust_key check passed."
+
+[[rule]]
+number = 6
+pass = true
+source = "judge"
+evidence = "Line 317 toggles pause on P or Escape, and line 494 draws the 'Paused' overlay, which 04-paused.png shows. The play.pause check passed."
+
+[[rule]]
+number = 7
+pass = true
+source = "judge"
+evidence = "Line 318 toggles the autopilot with T during play or pause. Line 477 draws an 'AUTOPILOT' label while it is on."
+
+[[rule]]
+number = 8
+pass = true
+source = "judge"
+evidence = "Lines 516-524 use an accumulator that runs fixed DT=1/60 ticks (line 36) regardless of frame rate."
+
+[[rule]]
+number = 9
+pass = true
+source = "play"
+evidence = "play.lander_physics: matches the prompt within 1%: free fall for 60 ticks, upright thrust for 60 ticks, thrust tilted 30 degrees for 60 ticks, rotate right for 30 ticks, rotate right for 120 ticks, rotate left for 120 ticks"
+
+[[rule]]
+number = 10
+pass = true
+source = "judge"
+evidence = "Line 169 burns 10/s and the engine is gated on fuel>0 at line 167. Line 105 sets fuel to max(500, 1000-100*(round-1)). The lander_fuel check passed."
+
+[[rule]]
+number = 11
+pass = true
+source = "judge"
+evidence = "The seeded mulberry32 generator (lines 45-52) drives generate() on lines 55-86, which clamps the terrain to 20..350 and spans 0 to 1000. The lander_terrain check confirmed that the same seed gives the same terrain."
+
+[[rule]]
+number = 12
+pass = true
+source = "judge"
+evidence = "Lines 58-65 build pads 20, 35 and 60 m wide with multipliers 5, 3 and 2, and line 432 labels them. The lander_pads check passed, and 02-started.png shows the 5X, 3X and 2X labels."
+
+[[rule]]
+number = 13
+pass = true
+source = "play"
+evidence = "play.lander_start: y 650, x and vx within range, upright, on seeds 1 to 3"
+
+[[rule]]
+number = 14
+pass = true
+source = "judge"
+evidence = "HULL on line 39 fits in x ±4, y -3..6, and the feet are at (±5,-5) (lines 40-41). touches() on lines 145-158 tests the rotated segments against the terrain line, and a hull hit crashes at line 178."
+
+[[rule]]
+number = 15
+pass = true
+source = "play"
+evidence = "play.lander_landing: lands slow and level on a pad; crashes too fast, drifting, tilted or off the pads"
+
+[[rule]]
+number = 16
+pass = true
+source = "judge"
+evidence = "Lines 174-175 clamp x to 0..1000 and zero vx. Lines 454-457 draw an arrow at the top edge when y > 750."
+
+[[rule]]
+number = 17
+pass = true
+source = "judge"
+evidence = "updateCamera() on lines 361-369 targets 2x zoom when the ground is less than 100 m below and eases there exponentially, centring on the ship. It eases back to 1x when the ship climbs."
+
+[[rule]]
+number = 18
+pass = true
+source = "judge"
+evidence = "01-start.png shows the title and controls, and line 111 sets ships=3. crash() on lines 199-208 spawns explosion particles and removes a ship. Lines 504-510 show 'Game Over' with the final score and an option to restart with Enter or a tap."
+
+[[rule]]
+number = 19
+pass = true
+source = "judge"
+evidence = "Line 195 scores 50*multiplier + fuel/10, and lines 498-500 show the points. Line 531 calls nextRound(), which uses a new round seed (line 99) and so a new terrain."
+
+[[rule]]
+number = 20
+pass = true
+source = "judge"
+evidence = "drawHud() on lines 463-479 shows score, round, ships, fuel, altitude and both speeds. Each speed is green or red against its limit, as 02-started.png and 03-moved.png show."
+
+[[rule]]
+number = 21
+pass = true
+source = "judge"
+evidence = "autopilot() on lines 214-253 only returns {thrust,left,right}, which tick() then uses (line 523/576). It never writes to the ship state."
+
+[[rule]]
+number = 22
+pass = true
+source = "play"
+evidence = "play.lander_autopilot: 10/10 landed. Seeds: 1 landed (46 s); 2 landed (43 s); 3 landed (50 s); 4 landed (46 s); 5 landed (42 s); 6 landed (51 s); 7 landed (49 s); 8 landed (43 s); 9 landed (46 s); 10 landed (40 s)"
+
+[[rule]]
+number = 23
+pass = true
+source = "judge"
+evidence = "Web Audio provides an engine rumble (lines 262-268 and 294), a landing jingle (line 279), an explosion (lines 280-289) and a low-fuel beep (lines 295-297). M mutes at line 319, and initAudio runs only on the first input (lines 311 and 333)."
+
+[[rule]]
+number = 24
+pass = true
+source = "judge"
+evidence = "Lines 388-394 draw a flame whose length changes randomly each frame. Lines 203-207 and 440-445 draw the particle explosion."
+
+[[rule]]
+number = 25
+pass = true
+source = "judge"
+evidence = "A header comment on lines 22-31 lists the controls, and the code is split into commented sections."
+
+[[rule]]
+number = 26
+pass = true
+source = "play"
+evidence = "play.lander_hook: every function and field is there"
+
+[[metric]]
+id = "autopilot"
+label = "Autopilot"
+value = 10
+total = 10
+
+[[check]]
+id = "static.no_storage"
+status = "pass"
+evidence = "not found in the code"
+
+[[check]]
+id = "static.no_external"
+status = "pass"
+evidence = "not found in the code"
+
+[[check]]
+id = "static.web_audio"
+status = "pass"
+evidence = "line 260: AC = new (window.AudioContext || window.webkitAudioContext)();"
+
+[[check]]
+id = "static.canvas"
+status = "pass"
+evidence = "line 19: <canvas id=\"c\" width=\"800\" height=\"600\"></canvas>"
+
+[[check]]
+id = "smoke.loads"
+status = "pass"
+evidence = "no uncaught errors or blocked requests"
+
+[[check]]
+id = "smoke.draws"
+status = "pass"
+evidence = "start screen shows 9+ colours"
+
+[[check]]
+id = "smoke.reacts"
+status = "pass"
+evidence = "the picture changed after start and arrow input"
+
+[[check]]
+id = "play.lander_hook"
+status = "pass"
+evidence = "every function and field is there"
+
+[[check]]
+id = "play.start_to_playing"
+status = "pass"
+evidence = "screen went from \"start\" to \"playing\""
+
+[[check]]
+id = "play.pause"
+status = "pass"
+evidence = "after P: 'paused', after P again: 'playing'"
+
+[[check]]
+id = "play.lander_thrust_key"
+status = "pass"
+evidence = "vy went from -0.89 to 1.53 in 1.02 s holding Up (free fall: -1.65)"
+
+[[check]]
+id = "play.lander_physics"
+status = "pass"
+evidence = "matches the prompt within 1%: free fall for 60 ticks, upright thrust for 60 ticks, thrust tilted 30 degrees for 60 ticks, rotate right for 30 ticks, rotate right for 120 ticks, rotate left for 120 ticks"
+
+[[check]]
+id = "play.lander_fuel"
+status = "pass"
+evidence = "starts at 1000, burns 10 per second, no thrust at 0"
+
+[[check]]
+id = "play.lander_terrain"
+status = "pass"
+evidence = "the same seed gives the same terrain and start, another seed differs"
+
+[[check]]
+id = "play.lander_pads"
+status = "pass"
+evidence = "3 flat pads, 20, 35 and 60 m wide, x5, x3 and x2, on seeds 1 to 3"
+
+[[check]]
+id = "play.lander_start"
+status = "pass"
+evidence = "y 650, x and vx within range, upright, on seeds 1 to 3"
+
+[[check]]
+id = "play.lander_landing"
+status = "pass"
+evidence = "lands slow and level on a pad; crashes too fast, drifting, tilted or off the pads"
+
+[[check]]
+id = "play.lander_autopilot"
+status = "pass"
+evidence = "10/10 landed. Seeds: 1 landed (46 s); 2 landed (43 s); 3 landed (50 s); 4 landed (46 s); 5 landed (42 s); 6 landed (51 s); 7 landed (49 s); 8 landed (43 s); 9 landed (46 s); 10 landed (40 s)"

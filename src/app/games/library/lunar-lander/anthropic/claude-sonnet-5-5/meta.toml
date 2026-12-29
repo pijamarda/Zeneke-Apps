@@ -1,0 +1,15 @@
+# Written by run_game_models. Fill in outcome, rules_met and note after playing it.
+name = "Sonnet 5.5"
+date = 2026-12-28
+prompt_version = 1
+runner = "claude"
+runner_version = "2.1.354 (Claude Code)"
+model = "claude-sonnet-5-5"
+served_model = "claude-sonnet-5-5"
+api_seconds = 507
+output_tokens = 61363
+turns = 2
+cost_usd = 0.8720957
+max_output_tokens = 128000
+timeout_minutes = 45
+delivery = "file"

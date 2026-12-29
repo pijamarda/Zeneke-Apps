@@ -1,0 +1,593 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>Halcyon Descent</title>
+<style>
+  html,body{margin:0;height:100%;background:#000;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}
+  body{display:flex;align-items:center;justify-content:center}
+  canvas{display:block;background:#050810}
+  #touch{display:none;position:fixed;left:0;right:0;bottom:0;height:130px;pointer-events:none;z-index:5}
+  #touch button{position:absolute;bottom:18px;width:84px;height:84px;border-radius:50%;border:2px solid rgba(160,220,255,.7);
+    background:rgba(40,70,100,.45);color:#cfe9ff;font-size:34px;pointer-events:auto;touch-action:none;outline:none}
+  #touch button.on{background:rgba(120,200,255,.55)}
+  #bL{left:16px}#bR{left:116px}#bT{right:16px;width:100px;height:100px}
+</style>
+</head>
+<body>
+<canvas id="c" width="800" height="600"></canvas>
+<div id="touch"><button id="bL">&#9664;</button><button id="bR">&#9654;</button><button id="bT">&#9650;</button></div>
+<script>
+/*
+ * HALCYON DESCENT - a lunar landing game.
+ * Controls:
+ *   Up / W ......... main engine (hold)
+ *   Left/Right, A/D  rotate ship
+ *   P / Esc ........ pause      T ... toggle autopilot      M ... mute
+ *   Enter / Space / click / tap ... start, continue, restart
+ * Touch screens show three on-screen buttons (left, right, thrust).
+ * Test hook: window.lander (reset, place, step, setAutopilot, state).
+ */
+(function () {
+'use strict';
+
+// ---------------------------------------------------------------- constants
+const DT = 1 / 60, GRAV = 1.62, THRUST = 4.0, ROT = 90, BURN = 10;
+const WORLD_W = 1000, WORLD_H = 750, VW = 800, VH = 600, PX = 0.8; // px per metre at zoom 1
+const MAX_VY = 2.0, MAX_VX = 1.0, MAX_TILT = 8;
+const HULL = [[-4, -3], [4, -3], [4, 1.5], [0, 6], [-4, 1.5]];
+const LEGS = [[[-3, -3], [-5, -5]], [[3, -3], [5, -5]]];
+const FEET = [[-5, -5], [5, -5]];
+
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+function mulberry32(a) {
+  return function () {
+    a |= 0; a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+// ---------------------------------------------------------------- terrain
+function generate(seed) {
+  const rnd = mulberry32((seed | 0) ^ 0x5bd1e995);
+  for (let i = 0; i < 4; i++) rnd();
+  const widths = [20, 35, 60];
+  for (let i = 2; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [widths[i], widths[j]] = [widths[j], widths[i]]; }
+  const regions = [[40, 330], [350, 650], [670, 960]];
+  const pads = [];
+  for (let i = 0; i < 3; i++) {
+    const w = widths[i], lo = regions[i][0], hi = regions[i][1];
+    const x1 = lo + rnd() * (hi - lo - w);
+    pads.push({ x1: x1, x2: x1 + w, y: 40 + rnd() * 260, multiplier: w === 20 ? 5 : w === 35 ? 3 : 2 });
+  }
+  const walk = (p) => clamp(p + (rnd() - 0.5) * 110 + (180 - p) * 0.15, 20, 350);
+  let prevY = 60 + rnd() * 250, prevX = 0, afterPad = false;
+  const pts = [[0, prevY]];
+  const targets = pads.concat([{ x1: WORLD_W, end: true }]);
+  for (const p of targets) {
+    const len = p.x1 - prevX, n = Math.max(1, Math.round(len / 32));
+    for (let k = 1; k < n; k++) {
+      const xx = prevX + len * k / n + (rnd() - 0.5) * 0.5 * (len / n);
+      let yy = walk(prevY);
+      if (!p.end && k === n - 1) yy = clamp(clamp(yy, p.y - 70, p.y + 70), 20, 350);
+      if (afterPad && k === 1) { yy = clamp(clamp(yy, prevY - 70, prevY + 70), 20, 350); }
+      pts.push([xx, yy]); prevY = yy;
+    }
+    afterPad = false;
+    if (p.end) pts.push([WORLD_W, walk(prevY)]);
+    else { pts.push([p.x1, p.y]); pts.push([p.x2, p.y]); prevY = p.y; prevX = p.x2; afterPad = true; }
+  }
+  const sx = 200 + rnd() * 600, svx = (rnd() * 2 - 1) * 15;
+  return { terrain: pts, pads: pads, sx: sx, svx: svx };
+}
+
+// ---------------------------------------------------------------- game state
+const G = {
+  screen: 'start', prevScreen: 'playing', hook: false,
+  baseSeed: 1, round: 1, score: 0, ships: 3, fuel: 1000, tick: 0,
+  ship: { x: 500, y: 650, vx: 0, vy: 0, angle: 0 },
+  outcome: null, padIdx: null, terrain: [], pads: [],
+  autopilot: false, ap: null, thrusting: false, outcomeTime: 0, lastPoints: 0, lastBonus: 0, hullHit: false
+};
+let particles = [];
+const cam = { x: 500, y: 375, zoom: 1 };
+
+function roundSeed() { return (G.baseSeed + (G.round - 1) * 7919) | 0; }
+function newAp() { return { acc: 0.5, commit: false, pad: 0 }; }
+
+function setupRound() {
+  const g = generate(roundSeed());
+  G.terrain = g.terrain; G.pads = g.pads;
+  G.fuel = Math.max(500, 1000 - 100 * (G.round - 1));
+  G.ship = { x: g.sx, y: 650, vx: g.svx, vy: 0, angle: 0 };
+  G.outcome = null; G.padIdx = null; G.thrusting = false; G.outcomeTime = 0;
+  G.ap = newAp(); particles = [];
+}
+function newGame(seed) {
+  G.baseSeed = seed | 0; G.round = 1; G.score = 0; G.ships = 3; G.tick = 0;
+  setupRound(); G.screen = 'playing';
+}
+function nextRound() { G.round++; setupRound(); G.screen = 'playing'; }
+
+function terrainY(x) {
+  const t = G.terrain;
+  if (x <= 0) return t[0][1];
+  for (let i = 1; i < t.length; i++) {
+    if (x <= t[i][0]) {
+      const a = t[i - 1], b = t[i];
+      return a[1] + (b[1] - a[1]) * ((x - a[0]) / ((b[0] - a[0]) || 1));
+    }
+  }
+  return t[t.length - 1][1];
+}
+function maxTerrain(lo, hi) {
+  lo = clamp(lo, 0, WORLD_W); hi = clamp(hi, 0, WORLD_W);
+  let m = Math.max(terrainY(lo), terrainY(hi));
+  for (const p of G.terrain) if (p[0] > lo && p[0] < hi && p[1] > m) m = p[1];
+  return m;
+}
+
+// ---------------------------------------------------------------- geometry / collision
+function toWorld(l) {
+  const s = G.ship, r = s.angle * Math.PI / 180, c = Math.cos(r), n = Math.sin(r);
+  return [s.x + l[0] * c + l[1] * n, s.y - l[0] * n + l[1] * c];
+}
+function segInt(a, b, c, d) {
+  const o = (p, q, r) => (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]);
+  const d1 = o(a, b, c), d2 = o(a, b, d), d3 = o(c, d, a), d4 = o(c, d, b);
+  if (((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0))) return true;
+  return false;
+}
+function touches(pts, closed) {
+  const T = G.terrain;
+  for (const p of pts) if (p[0] >= 0 && p[0] <= WORLD_W && p[1] <= terrainY(p[0])) return true;
+  const n = pts.length, m = closed ? n : n - 1;
+  for (let i = 0; i < m; i++) {
+    const a = pts[i], b = pts[(i + 1) % n];
+    const mn = Math.min(a[0], b[0]), mx = Math.max(a[0], b[0]);
+    for (let j = 0; j < T.length - 1; j++) {
+      if (T[j + 1][0] < mn || T[j][0] > mx) continue;
+      if (segInt(a, b, T[j], T[j + 1])) return true;
+    }
+  }
+  return false;
+}
+
+// ---------------------------------------------------------------- physics tick
+function tick(inp) {
+  const s = G.ship;
+  const dir = (inp.right ? 1 : 0) - (inp.left ? 1 : 0);
+  s.angle = clamp(s.angle + dir * ROT * DT, -90, 90);                     // (a)
+  const r = s.angle * Math.PI / 180;
+  let ax = 0, ay = -GRAV, thr = false;
+  if (inp.thrust && G.fuel > 0) {                                         // (b)
+    ax += THRUST * Math.sin(r); ay += THRUST * Math.cos(r);
+    G.fuel = Math.max(0, G.fuel - BURN * DT); thr = true;
+  }
+  s.vx += ax * DT; s.vy += ay * DT;
+  s.x += s.vx * DT; s.y += s.vy * DT;                                     // (c)
+  G.thrusting = thr; G.tick++;
+  if (s.x < 0) { s.x = 0; s.vx = 0; }
+  if (s.x > WORLD_W) { s.x = WORLD_W; s.vx = 0; }
+
+  // collision
+  if (touches(HULL.map(toWorld), true)) { crash(); return; }
+  let legHit = false;
+  for (const l of LEGS) if (touches(l.map(toWorld), false)) legHit = true;
+  if (legHit) {
+    const f = FEET.map(toWorld);
+    let pi = -1;
+    for (let i = 0; i < G.pads.length; i++) {
+      const p = G.pads[i];
+      if (f[0][0] >= p.x1 && f[0][0] <= p.x2 && f[1][0] >= p.x1 && f[1][0] <= p.x2) pi = i;
+    }
+    if (pi >= 0 && Math.abs(s.vy) <= MAX_VY && Math.abs(s.vx) <= MAX_VX && Math.abs(s.angle) <= MAX_TILT) land(pi);
+    else crash();
+  }
+}
+function land(pi) {
+  G.outcome = 'landed'; G.padIdx = pi; G.screen = 'landed'; G.outcomeTime = 0;
+  G.lastBonus = Math.round(G.fuel / 10);
+  G.lastPoints = 50 * G.pads[pi].multiplier + G.lastBonus;
+  G.score += G.lastPoints; G.thrusting = false;
+  sfxLand();
+}
+function crash() {
+  G.outcome = 'crashed'; G.ships = Math.max(0, G.ships - 1); G.thrusting = false; G.outcomeTime = 0;
+  G.screen = G.ships > 0 ? 'crashed' : 'gameover';
+  const s = G.ship;
+  for (let i = 0; i < 110; i++) {
+    const a = Math.random() * Math.PI * 2, v = 4 + Math.random() * 42;
+    particles.push({ x: s.x, y: s.y, vx: Math.cos(a) * v + s.vx * 0.3, vy: Math.sin(a) * v * 0.9 + 8,
+      life: 0, max: 0.8 + Math.random() * 1.6, size: 0.6 + Math.random() * 1.6, hue: 10 + Math.random() * 45 });
+  }
+  sfxBoom();
+}
+
+// ---------------------------------------------------------------- autopilot
+// Chooses the widest pad, cruises above terrain, brakes along a funnel, hovers
+// over the pad, then descends slowly. Output: {thrust,left,right} only.
+function autopilot() {
+  const s = G.ship, A = G.ap;
+  let pi = 0;
+  for (let i = 1; i < G.pads.length; i++) if (G.pads[i].x2 - G.pads[i].x1 > G.pads[pi].x2 - G.pads[pi].x1) pi = i;
+  A.pad = pi;
+  const p = G.pads[pi], cx = (p.x1 + p.x2) / 2, half = (p.x2 - p.x1) / 2;
+  const dx = cx - s.x, adx = Math.abs(dx), h = s.y - p.y;
+
+  if (!A.commit) {
+    if (adx < 2 && Math.abs(s.vx) < 0.6 && h < 45 && Math.abs(s.angle) < 6) A.commit = true;
+  } else if (h > 12 && (adx > 6 || Math.abs(s.vx) > 1.5)) A.commit = false;
+
+  // horizontal: desired speed profile -> desired acceleration
+  const vxd = Math.sign(dx) * Math.min(40, Math.sqrt(2 * 1.4 * adx), 0.5 * adx);
+  const axd = clamp(1.5 * (vxd - s.vx), -3, 3);
+
+  // vertical: desired speed profile
+  const vprof = (hh) => Math.min(20, 0.6 + Math.sqrt(2 * 1.2 * Math.max(0, hh - 5)));
+  const hT = A.commit ? -5 : Math.min(200, 30 + 0.6 * Math.max(0, adx - 5));
+  let vyd = Math.max(-vprof(h), clamp(0.8 * (hT - h), -20, 3));
+  if (adx > half + 5) {
+    let yreq = adx > 150 ? 420 : 0;
+    const a = s.x, b = s.x + s.vx * 4;
+    yreq = Math.max(yreq, maxTerrain(Math.min(a, b) - 15, Math.max(a, b) + 15) + 40);
+    const lim = s.y >= yreq ? -Math.sqrt(2 * 1.0 * (s.y - yreq)) : Math.min(6, 0.8 * (yreq - s.y) + 1);
+    vyd = Math.max(vyd, lim);
+  }
+  const ayT = Math.max(1.0, GRAV + 4 * (vyd - s.vy));
+  const thMax = A.commit ? 4 : 55;
+  const thd = clamp(Math.atan2(axd, clamp(ayT, GRAV, 2.6)) * 180 / Math.PI, -thMax, thMax);
+  const err = thd - s.angle;
+  const cs = Math.cos(s.angle * Math.PI / 180);
+  let thrust = false;
+  if (cs > 0.35) {
+    const u = ayT / Math.max(cs, 0.5);          // thrust needed to deliver the vertical acceleration
+    A.acc += clamp(u / THRUST, 0, 1);
+    if (A.acc >= 1) { thrust = true; A.acc -= 1; }
+  }
+  return { thrust: thrust, left: err < -0.8, right: err > 0.8 };
+}
+
+// ---------------------------------------------------------------- audio
+let AC = null, master = null, engGain = null, muted = false, lastBeep = 0;
+function initAudio() {
+  if (AC) { if (AC.state === 'suspended') AC.resume(); return; }
+  try {
+    AC = new (window.AudioContext || window.webkitAudioContext)();
+    master = AC.createGain(); master.gain.value = muted ? 0 : 0.5; master.connect(AC.destination);
+    const len = AC.sampleRate * 2, buf = AC.createBuffer(1, len, AC.sampleRate), d = buf.getChannelData(0);
+    let last = 0;
+    for (let i = 0; i < len; i++) { last = (last + 0.1 * (Math.random() * 2 - 1)) / 1.1; d[i] = last * 3.5; }
+    const src = AC.createBufferSource(); src.buffer = buf; src.loop = true;
+    const lp = AC.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 260;
+    engGain = AC.createGain(); engGain.gain.value = 0;
+    src.connect(lp); lp.connect(engGain); engGain.connect(master); src.start();
+  } catch (e) { AC = null; }
+}
+function beep(f, dur, type, vol, f2, delay) {
+  if (!AC) return;
+  const t = AC.currentTime + (delay || 0), o = AC.createOscillator(), g = AC.createGain();
+  o.type = type || 'square'; o.frequency.setValueAtTime(f, t);
+  if (f2) o.frequency.exponentialRampToValueAtTime(f2, t + dur);
+  g.gain.setValueAtTime(vol || 0.2, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  o.connect(g); g.connect(master); o.start(t); o.stop(t + dur + 0.02);
+}
+function sfxLand() { beep(523, 0.15, 'triangle', 0.3); beep(659, 0.15, 'triangle', 0.3, 0, 0.15); beep(784, 0.3, 'triangle', 0.3, 0, 0.3); }
+function sfxBoom() {
+  if (!AC) return;
+  const t = AC.currentTime, len = Math.floor(AC.sampleRate * 1.2), buf = AC.createBuffer(1, len, AC.sampleRate), d = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2);
+  const s = AC.createBufferSource(); s.buffer = buf;
+  const f = AC.createBiquadFilter(); f.type = 'lowpass'; f.frequency.setValueAtTime(1800, t); f.frequency.exponentialRampToValueAtTime(120, t + 1.1);
+  const g = AC.createGain(); g.gain.value = 0.9;
+  s.connect(f); f.connect(g); g.connect(master); s.start(t);
+  beep(110, 0.8, 'sawtooth', 0.3, 30);
+}
+function toggleMute() { muted = !muted; if (master) master.gain.value = muted ? 0 : 0.5; }
+function updateAudio(now) {
+  if (!AC) return;
+  const on = G.screen === 'playing' && G.thrusting;
+  engGain.gain.setTargetAtTime(on ? 0.9 : 0, AC.currentTime, 0.04);
+  if (G.screen === 'playing' && G.fuel > 0 && G.fuel < 200 && now - lastBeep > (G.fuel < 80 ? 0.35 : 0.7)) {
+    lastBeep = now; beep(880, 0.12, 'square', 0.12);
+  }
+}
+
+// ---------------------------------------------------------------- input
+const keys = {}, touch = { left: false, right: false, thrust: false };
+function pauseToggle() {
+  if (G.screen === 'playing') { G.screen = 'paused'; }
+  else if (G.screen === 'paused') { G.screen = 'playing'; }
+}
+function advance() {
+  if (G.hook) return;
+  if (G.screen === 'start' || G.screen === 'gameover') newGame((Math.random() * 2147483647) | 0);
+}
+window.addEventListener('keydown', function (e) {
+  initAudio();
+  const k = e.key;
+  if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].indexOf(k) >= 0) e.preventDefault();
+  if (e.repeat) { keys[k.toLowerCase()] = true; return; }
+  keys[k.toLowerCase()] = true;
+  const lk = k.toLowerCase();
+  if (lk === 'p' || k === 'Escape') pauseToggle();
+  else if (lk === 't') { if (G.screen === 'playing' || G.screen === 'paused') { G.autopilot = !G.autopilot; G.ap = newAp(); } }
+  else if (lk === 'm') toggleMute();
+  else if (k === 'Enter' || k === ' ') advance();
+});
+window.addEventListener('keyup', function (e) { keys[e.key.toLowerCase()] = false; });
+window.addEventListener('blur', function () { for (const k in keys) keys[k] = false; });
+
+function humanInput() {
+  return {
+    thrust: !!(keys['arrowup'] || keys['w'] || touch.thrust),
+    left: !!(keys['arrowleft'] || keys['a'] || touch.left),
+    right: !!(keys['arrowright'] || keys['d'] || touch.right)
+  };
+}
+const canvas = document.getElementById('c'), ctx = canvas.getContext('2d');
+canvas.addEventListener('pointerdown', function () { initAudio(); advance(); });
+(function setupTouch() {
+  const isTouch = ('ontouchstart' in window) || navigator.maxTouchPoints > 0;
+  if (!isTouch) return;
+  document.getElementById('touch').style.display = 'block';
+  const bind = (id, name) => {
+    const b = document.getElementById(id);
+    const set = (v) => (e) => { e.preventDefault(); initAudio(); touch[name] = v; b.classList.toggle('on', v); if (v) advance(); };
+    b.addEventListener('pointerdown', set(true));
+    ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => b.addEventListener(ev, set(false)));
+  };
+  bind('bL', 'left'); bind('bR', 'right'); bind('bT', 'thrust');
+})();
+
+// ---------------------------------------------------------------- drawing
+function resize() {
+  const sc = Math.min(window.innerWidth / VW, window.innerHeight / VH);
+  const cw = Math.max(80, Math.floor(VW * sc)), ch = Math.max(60, Math.floor(VH * sc));
+  const dpr = window.devicePixelRatio || 1;
+  canvas.style.width = cw + 'px'; canvas.style.height = ch + 'px';
+  canvas.width = Math.round(cw * dpr); canvas.height = Math.round(ch * dpr);
+}
+window.addEventListener('resize', resize);
+
+const stars = (function () { const r = mulberry32(42), a = []; for (let i = 0; i < 90; i++) a.push([r() * VW, r() * VH, r() * 1.4 + 0.4, r()]); return a; })();
+const sx = (x) => VW / 2 + (x - cam.x) * PX * cam.zoom;
+const sy = (y) => VH / 2 - (y - cam.y) * PX * cam.zoom;
+
+function updateCamera(dt) {
+  const s = G.ship;
+  const alt = s.y - terrainY(s.x);
+  const target = alt < 100 ? 2 : 1;
+  cam.zoom += (target - cam.zoom) * (1 - Math.exp(-3 * dt));
+  const t = clamp(cam.zoom - 1, 0, 1);
+  const fx = clamp(s.x, 250, 750), fy = clamp(s.y, 187.5, 562.5);
+  cam.x = 500 + (fx - 500) * t; cam.y = 375 + (fy - 375) * t;
+}
+
+function text(str, x, y, size, color, align) {
+  ctx.font = 'bold ' + size + 'px "Courier New", monospace';
+  ctx.textAlign = align || 'left'; ctx.fillStyle = color; ctx.fillText(str, x, y);
+}
+
+function drawShip(k) {
+  const s = G.ship;
+  ctx.save();
+  ctx.translate(sx(s.x), sy(s.y));
+  // locator halo so the (true-scale) ship is easy to find when zoomed out
+  if (cam.zoom < 1.5 && G.outcome !== 'crashed') {
+    ctx.strokeStyle = 'rgba(120,200,255,0.35)'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.arc(0, 0, 11, 0, Math.PI * 2); ctx.stroke();
+  }
+  ctx.rotate(s.angle * Math.PI / 180);
+  ctx.scale(k, -k);
+  const lw = 1.4 / k;
+  if (G.thrusting && G.outcome === null) {
+    const len = 6 + Math.random() * 6;
+    ctx.fillStyle = 'rgba(255,120,30,0.9)';
+    ctx.beginPath(); ctx.moveTo(-2.2, -3.5); ctx.lineTo(2.2, -3.5); ctx.lineTo((Math.random() - 0.5) * 1.2, -3.5 - len); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = 'rgba(255,240,120,0.95)';
+    ctx.beginPath(); ctx.moveTo(-1.1, -3.5); ctx.lineTo(1.1, -3.5); ctx.lineTo(0, -3.5 - len * 0.55); ctx.closePath(); ctx.fill();
+  }
+  ctx.strokeStyle = '#9fb6c9'; ctx.lineWidth = lw; ctx.lineCap = 'round';
+  for (const l of LEGS) { ctx.beginPath(); ctx.moveTo(l[0][0], l[0][1]); ctx.lineTo(l[1][0], l[1][1]); ctx.stroke(); }
+  ctx.beginPath(); ctx.moveTo(-6.2, -5); ctx.lineTo(-3.8, -5); ctx.moveTo(3.8, -5); ctx.lineTo(6.2, -5); ctx.stroke();
+  ctx.fillStyle = '#5a6b7c';
+  ctx.beginPath(); ctx.moveTo(-1.8, -3); ctx.lineTo(1.8, -3); ctx.lineTo(1.2, -4.2); ctx.lineTo(-1.2, -4.2); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#e6edf3'; ctx.strokeStyle = '#ffffff';
+  ctx.beginPath(); HULL.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#39c6ff'; ctx.beginPath(); ctx.arc(0, 1.6, 1.5, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#ff9d3a'; ctx.fillRect(-4, -0.4, 8, 0.8);
+  ctx.restore();
+}
+
+function draw() {
+  ctx.setTransform(canvas.width / VW, 0, 0, canvas.height / VH, 0, 0);
+  const k = PX * cam.zoom;
+  // sky
+  const g = ctx.createLinearGradient(0, 0, 0, VH);
+  g.addColorStop(0, '#02030a'); g.addColorStop(1, '#101a30');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, VW, VH);
+  for (const st of stars) { ctx.fillStyle = 'rgba(255,255,255,' + (0.3 + 0.5 * st[3]) + ')'; ctx.fillRect(st[0], st[1], st[2], st[2]); }
+
+  // terrain
+  const T = G.terrain;
+  ctx.beginPath();
+  ctx.moveTo(sx(T[0][0]), sy(-400));
+  for (const p of T) ctx.lineTo(sx(p[0]), sy(p[1]));
+  ctx.lineTo(sx(T[T.length - 1][0]), sy(-400)); ctx.closePath();
+  ctx.fillStyle = '#2b2f3a'; ctx.fill();
+  ctx.beginPath(); T.forEach((p, i) => i ? ctx.lineTo(sx(p[0]), sy(p[1])) : ctx.moveTo(sx(p[0]), sy(p[1])));
+  ctx.strokeStyle = '#aab4c4'; ctx.lineWidth = 1.5; ctx.stroke();
+  // world edges
+  ctx.strokeStyle = 'rgba(255,90,90,0.35)'; ctx.lineWidth = 1;
+  for (const ex of [0, WORLD_W]) { ctx.beginPath(); ctx.moveTo(sx(ex), 0); ctx.lineTo(sx(ex), VH); ctx.stroke(); }
+  // pads
+  G.pads.forEach((p, i) => {
+    ctx.strokeStyle = '#ffc247'; ctx.lineWidth = 3.5; ctx.beginPath(); ctx.moveTo(sx(p.x1), sy(p.y)); ctx.lineTo(sx(p.x2), sy(p.y)); ctx.stroke();
+    ctx.fillStyle = '#ffc247'; ctx.fillRect(sx(p.x1) - 1, sy(p.y) - 5, 2, 5); ctx.fillRect(sx(p.x2) - 1, sy(p.y) - 5, 2, 5);
+    text(p.multiplier + 'X', (sx(p.x1) + sx(p.x2)) / 2, sy(p.y) + 8 + 6 * cam.zoom, 11 + 3 * (cam.zoom - 1), '#ffd98a', 'center');
+    if (G.autopilot && G.ap && G.ap.pad === i && G.screen !== 'start') {
+      const cx = (sx(p.x1) + sx(p.x2)) / 2;
+      ctx.fillStyle = '#4cf'; ctx.beginPath(); ctx.moveTo(cx, sy(p.y) - 10); ctx.lineTo(cx - 5, sy(p.y) - 20); ctx.lineTo(cx + 5, sy(p.y) - 20); ctx.fill();
+    }
+  });
+
+  // particles
+  for (const p of particles) {
+    const a = 1 - p.life / p.max;
+    ctx.fillStyle = 'hsla(' + p.hue + ',100%,' + (50 + 30 * a) + '%,' + a.toFixed(2) + ')';
+    const sz = p.size * k * 1.5 + 1;
+    ctx.fillRect(sx(p.x) - sz / 2, sy(p.y) - sz / 2, sz, sz);
+  }
+  if (G.outcome === 'crashed' && G.outcomeTime < 0.35) {
+    const a = 1 - G.outcomeTime / 0.35;
+    ctx.fillStyle = 'rgba(255,230,160,' + (a * 0.8).toFixed(2) + ')';
+    ctx.beginPath(); ctx.arc(sx(G.ship.x), sy(G.ship.y), (10 + 40 * (1 - a)) * cam.zoom, 0, Math.PI * 2); ctx.fill();
+  }
+  if (G.outcome !== 'crashed') drawShip(k);
+
+  // off-screen-above arrow
+  if (G.ship.y > WORLD_H) {
+    const ax = clamp(sx(G.ship.x), 20, VW - 20);
+    ctx.fillStyle = '#ff9d3a'; ctx.beginPath(); ctx.moveTo(ax, 6); ctx.lineTo(ax - 9, 24); ctx.lineTo(ax + 9, 24); ctx.closePath(); ctx.fill();
+    text(Math.round(G.ship.y - WORLD_H) + ' m', ax, 40, 11, '#ff9d3a', 'center');
+  }
+  drawHud();
+  drawOverlay();
+}
+
+function drawHud() {
+  const s = G.ship, alt = Math.max(0, s.y - terrainY(s.x));
+  const okH = Math.abs(s.vx) <= MAX_VX, okV = Math.abs(s.vy) <= MAX_VY;
+  const fuelLow = G.fuel < 200;
+  text('SCORE  ' + G.score, 12, 22, 15, '#e8f0ff');
+  text('ROUND  ' + G.round, 12, 42, 15, '#e8f0ff');
+  text('SHIPS  ' + '\u25B2'.repeat(G.ships), 12, 62, 15, '#e8f0ff');
+  const blink = fuelLow && Math.floor(performance.now() / 250) % 2 === 0;
+  text('FUEL   ' + Math.round(G.fuel), 12, 82, 15, fuelLow ? (blink ? '#ff5050' : '#ffa0a0') : '#e8f0ff');
+  ctx.strokeStyle = '#6a7a90'; ctx.strokeRect(12, 90, 110, 7);
+  ctx.fillStyle = fuelLow ? '#ff5050' : '#4cd964'; ctx.fillRect(13, 91, 108 * clamp(G.fuel / 1000, 0, 1), 5);
+  text('ALT      ' + alt.toFixed(0) + ' m', VW - 12, 22, 15, '#e8f0ff', 'right');
+  text('H-SPEED ' + s.vx.toFixed(1) + ' m/s', VW - 12, 42, 15, okH ? '#4cd964' : '#ff5050', 'right');
+  text('V-SPEED ' + s.vy.toFixed(1) + ' m/s', VW - 12, 62, 15, okV ? '#4cd964' : '#ff5050', 'right');
+  if (G.autopilot && G.screen !== 'start') text('AUTOPILOT', VW / 2, 24, 18, Math.floor(performance.now() / 500) % 2 ? '#4cf' : '#9ef', 'center');
+  if (muted) text('MUTED', VW - 12, VH - 10, 12, '#889', 'right');
+}
+
+function shade() { ctx.fillStyle = 'rgba(0,0,10,0.62)'; ctx.fillRect(0, 0, VW, VH); }
+function drawOverlay() {
+  const sc = G.screen;
+  if (sc === 'start') {
+    shade();
+    text('HALCYON DESCENT', VW / 2, 150, 50, '#ffc247', 'center');
+    text('A lunar landing game', VW / 2, 182, 16, '#9fb6c9', 'center');
+    const L = ['UP / W ............ main engine', 'LEFT/RIGHT / A / D  rotate', 'P / ESC ........... pause',
+      'T ................. autopilot', 'M ................. mute', '',
+      'Land softly on a pad: speed down < 2 m/s,', 'sideways < 1 m/s, tilt < 8 degrees.', 'Smaller pads pay more. You have 3 ships.'];
+    L.forEach((l, i) => text(l, VW / 2, 235 + i * 22, 15, '#e8f0ff', 'center'));
+    text('Press ENTER or tap to start', VW / 2, 500, 20, Math.floor(performance.now() / 500) % 2 ? '#fff' : '#9fb6c9', 'center');
+  } else if (sc === 'paused') {
+    shade(); text('Paused', VW / 2, VH / 2, 48, '#fff', 'center');
+    text('Press P or ESC to resume', VW / 2, VH / 2 + 34, 16, '#9fb6c9', 'center');
+  } else if (sc === 'landed') {
+    const pd = G.pads[G.padIdx];
+    text('LANDED!', VW / 2, 230, 44, '#4cd964', 'center');
+    text('+' + G.lastPoints + ' points', VW / 2, 270, 28, '#ffc247', 'center');
+    text('pad x' + pd.multiplier + ' = ' + 50 * pd.multiplier + '   fuel bonus = ' + G.lastBonus, VW / 2, 298, 15, '#e8f0ff', 'center');
+    if (!G.hook) text('Next round...', VW / 2, 330, 15, '#9fb6c9', 'center');
+  } else if (sc === 'crashed') {
+    if (G.outcomeTime > 0.4) { text('CRASHED', VW / 2, 250, 44, '#ff5050', 'center'); text('Ship lost - ' + G.ships + ' left', VW / 2, 285, 18, '#e8f0ff', 'center'); }
+  } else if (sc === 'gameover') {
+    if (G.outcomeTime > 1.2) {
+      shade();
+      text('Game Over', VW / 2, 230, 52, '#ff5050', 'center');
+      text('Final score: ' + G.score, VW / 2, 280, 26, '#ffc247', 'center');
+      text('Reached round ' + G.round, VW / 2, 310, 16, '#e8f0ff', 'center');
+      if (!G.hook) text('Press ENTER or tap to play again', VW / 2, 360, 18, '#fff', 'center');
+    }
+  }
+}
+
+// ---------------------------------------------------------------- main loop
+let acc = 0, lastT = performance.now();
+function frame(t) {
+  const dt = Math.min(0.25, (t - lastT) / 1000); lastT = t;
+  if (!G.hook && G.screen === 'playing') {
+    acc += dt;
+    while (acc >= DT && G.screen === 'playing') {
+      acc -= DT;
+      tick(G.autopilot ? autopilot() : humanInput());
+    }
+  } else acc = 0;
+
+  if (G.screen !== 'paused') {
+    if (G.screen === 'landed' || G.screen === 'crashed' || G.screen === 'gameover') {
+      G.outcomeTime += dt;
+      if (!G.hook) {
+        if (G.screen === 'landed' && G.outcomeTime > 3) nextRound();
+        else if (G.screen === 'crashed' && G.outcomeTime > 2.5) { setupRound(); G.screen = 'playing'; }
+      }
+    }
+    for (const p of particles) {
+      p.life += dt; p.vy -= GRAV * dt; p.x += p.vx * dt; p.y += p.vy * dt;
+      const ty = terrainY(p.x);
+      if (p.y < ty) { p.y = ty; p.vy *= -0.3; p.vx *= 0.7; }
+    }
+    particles = particles.filter(p => p.life < p.max);
+  }
+  updateCamera(dt);
+  updateAudio(t / 1000);
+  draw();
+  requestAnimationFrame(frame);
+}
+
+// ---------------------------------------------------------------- test hook
+function state() {
+  const s = G.ship;
+  return {
+    screen: G.screen, tick: G.tick, round: G.round, score: G.score, ships: G.ships, fuel: G.fuel,
+    x: s.x, y: s.y, vx: s.vx, vy: s.vy, angle: s.angle,
+    outcome: G.outcome, pad: G.padIdx,
+    terrain: G.terrain.map(p => [p[0], p[1]]),
+    pads: G.pads.map(p => ({ x1: p.x1, x2: p.x2, y: p.y, multiplier: p.multiplier }))
+  };
+}
+window.lander = {
+  reset: function (seed) { G.hook = true; newGame(seed); },
+  place: function (o) {
+    const s = G.ship; o = o || {};
+    if (typeof o.x === 'number') s.x = o.x;
+    if (typeof o.y === 'number') s.y = o.y;
+    if (typeof o.vx === 'number') s.vx = o.vx;
+    if (typeof o.vy === 'number') s.vy = o.vy;
+    if (typeof o.angle === 'number') s.angle = o.angle;
+    G.outcome = null; G.padIdx = null; G.thrusting = false; G.screen = 'playing';
+    G.ap = newAp(); particles = [];
+  },
+  step: function (ticks, input) {
+    input = input || {};
+    const n = Math.max(0, Math.floor(ticks) || 0);
+    for (let i = 0; i < n; i++) {
+      if (G.screen !== 'playing' || G.outcome) break;
+      tick(G.autopilot ? autopilot() : { thrust: !!input.thrust, left: !!input.left, right: !!input.right });
+    }
+    return state();
+  },
+  setAutopilot: function (on) { G.autopilot = !!on; G.ap = newAp(); },
+  state: state
+};
+
+// ---------------------------------------------------------------- boot
+G.baseSeed = (Math.random() * 2147483647) | 0;
+setupRound();
+G.screen = 'start';
+resize();
+requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
