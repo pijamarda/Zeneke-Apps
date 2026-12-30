@@ -1,0 +1,59 @@
+title = "UN Deadlock on Cuba, Gemini 4 Breach, ISS Spacewalk, Hormuz & Feijóo"
+generated_at = "2026-12-30T07:02:04Z"
+image_model = "Nano Banana 3"
+image_style = "Linocut Print"
+agent_model = "Antigravity"
+image_aspect_ratio = "16:9"
+duration_seconds = 87
+cost_usd_estimated = 0.08
+tokens_estimated = 16000
+image_prompt = """
+Hand-carved linocut relief print editorial montage on stark ivory printmaking paper, depicting five major global and Spanish news stories from December 29, 2026 in a cohesive 16:9 widescreen poster composition. Use bold carved black ink blockwork, expressive visible linoleum gouge chisel texture, dramatic black-and-white negative space, and crisp dynamic diagonal ivory paper cuts separating five interlocking slanted panels. Accent exclusively with three vivid flat spot colors—deep jade-viridian teal, vivid vermilion-orange, and rich royal indigo-violet—with solid block-printed ink coverage, crisp modernist poster contrast, authentic slight registration charm, zero airbrushed gradients, zero watercolor washes, and zero muddy shading. Strictly NO text, NO words, NO letters, NO numbers, NO digits, NO Roman numerals, NO compass letters (no N, S, E, W), NO degree markings, NO inscriptions on building pediments, NO captions, NO speech bubbles, NO newspaper headlines, NO logos, NO brand marks, NO Gemini sparkle logo, NO Google logo, NO NASA logo, NO mission patches, NO UN wreath emblem, NO flags, NO coats of arms, NO plaques, NO ship hull names, NO aircraft tail numbers, NO signatures, and NO watermarks anywhere inside any panel or border—every pediment, server front, spacesuit sleeve, ship hull, compass dial, aircraft wing, microphone plate, and plinth must remain 100% blank of markings or typography.
+
+Panel 1 (upper-left diagonal panel): High-tension diplomatic deadlock at the UN Security Council emergency meeting over Cuba. Viewed symmetrically from inside the curved chamber, a sweeping horseshoe diplomatic council table carved in deep jade-viridian teal and stark black ink dominates the middle ground with blank dark wooden nameplates (completely blank, zero text) and slim opposing desk gooseneck microphones angled toward one another across the empty curve. Resting quietly and motionless in the lower-left foreground on a stark ivory marble ledge sits an oversized carved wooden gavel lying flat beside its circular sounding block, symbolizing a meeting ending with no action taken. Rising behind the horseshoe table are soaring vertical geometric ribbed wall panels in rich royal indigo-violet and carved black ink illuminated by a sharp diagonal beam of vivid vermilion-orange overhead light. Zero flags, zero emblems, zero text.
+
+Panel 2 (upper-right diagonal panel): Major cybersecurity breach targeting AI model code in a cloud testing environment. Filling the right background stands a tall angular data-center server rack cabinet carved in bold black and rich royal indigo-violet blockwork with crisp vertical ventilation slats and rhythmic blank geometric horizontal drive bays. Dominating the center foreground in striking close-up is a chunky opened U-shackle security padlock inked in vivid vermilion-orange with a thick jaggedly snipped coiled fiber-optic data cable pulling away from its socket, radiating crisp carved white spark ticks. Floating beside the rack within bold angular negative space are two clean sculptural geometric molecular node structures—one compact single-ring orbital sphere and one crisp hexagonal lattice crystal—rendered in jade-viridian teal and stark ivory to symbolize stolen model architecture. Zero logos, zero sparkle icons, zero binary 0s or 1s, zero letters, zero screens with text.
+
+Panel 3 (tall central slanted diamond-wedge focal panel spanning top to bottom): Triumphant orbital spacewalk restoring the International Space Station's cooling loop. Against stark carved black deep space flecked with crisp hand-gouged ivory star cuts, two bulky white-and-ivory EVA astronauts (100% blank suits, zero flags, zero patches, zero text) float steadily tethered beside an intricate geometric lattice truss structure carved in black and royal indigo-violet ink. Together their gloved hands carefully align and lock four thick, unmistakably distinct curved fluid-coolant hoses inked in vivid vermilion-orange and stark ivory into a boxy rectangular spare pump module bolted cleanly onto the truss. Sweeping diagonally behind them are bold ribbed rectangular solar array wings highlighted in vivid vermilion-orange and stark black, while the luminous sweeping curved horizon rim of Earth arcs smoothly across the bottom of the central panel in deep jade-viridian teal and bright ivory cloud swirls.
+
+Panel 4 (lower-left diagonal panel): Maritime standoff and naval expansion near the Strait of Hormuz. Framed cleanly in the lower-left foreground sits a classic round brass-and-iron ship's binnacle compass inked in vivid vermilion-orange and black with a COMPLETELY BLANK star-shaped ivory compass rose pointer (strictly zero N/S/E/W letters, zero numbers, zero degree ticks). Beyond it, narrow choppy shipping-lane waters carved with sweeping parallel gouge lines in deep jade-viridian teal curve between stark angular cliff headlands of black and ivory ink. Moving calmly through the channel sits the sleek crisp black-and-ivory silhouette of a spherical-tank LNG gas carrier ship (zero hull text) escorted at a respectful distance by a tiny blank yellow-free teal-and-ivory unmanned maritime minesweeper drone boat, while a sleek twin-engine maritime patrol aircraft glides high overhead across a bold royal indigo-violet sky stripe. Zero missiles, zero explosions, zero smoke, zero flags.
+
+Panel 5 (lower-right diagonal panel): Historic parliamentary milestone in Madrid as Spain prepares for its prime-ministerial investiture vote. Dominating the crisp architectural foreground stands one of the Congreso de los Diputados' iconic resting cast-bronze lions carved boldly in vivid vermilion-orange and jet-black ink perched solidly atop a high carved stark-ivory granite plinth flanking wide ceremonial stone steps. Rising behind the lion are grand fluted neoclassical Corinthian portico columns and a triangular stone pediment rendered in stark black, ivory, and royal indigo-violet blockwork—the pediment face strictly 100% blank with zero lettering, zero crests, and zero carvings. Opening cleanly behind the right edge in a dynamic diagonal inset is a stylized slice of Spain's curved semicircular parliamentary chamber showing empty concentric arc tiers of plush vermilion-orange and teal benches curving peacefully around an empty wooden speaker's rostrum. Zero flags, zero emblems, zero text.
+
+Balanced museum-grade modernist linocut poster composition, ultra-crisp carved lines, dramatic contrast, clean separation between all five slanted panels via thick stark-ivory diagonal gutters.
+"""
+
+[[story]]
+headline = "UN chief condemns U.S. Cuba strikes as Security Council deadlocks"
+summary = "At an emergency UN Security Council session in New York on December 29, Secretary-General António Guterres condemned Monday's U.S. airstrikes on Havana's port as a violation of international law while Russia, China, France, and the UK criticized or questioned the operation. U.S. Ambassador Mike Waltz and Cuba's Ernesto Soberón Guzmán traded sharp rebukes before the Council adjourned without action; later in Florida, President Donald Trump said Secretary of State Marco Rubio was holding 'extremely good talks' with Havana."
+visual = "In the upper-left diagonal panel, a teal horseshoe council table with blank nameplates and opposing gooseneck microphones sits beneath indigo-and-vermilion ribbed walls, while an oversized wooden gavel rests flat beside its circular sounding block on an ivory ledge."
+source_name = "CBS News"
+source_url = "https://www.cbsnews.com/live-updates/cuba-us-strikes-trump-un-world-response/"
+
+[[story]]
+headline = "Google says cyber intrusion stole code of two Gemini 4 AI models"
+summary = "Google disclosed on December 29 that an attacker exploited an employee credential on December 24–25 to breach a standalone cloud testing environment and steal copies of code from versions of Gemini 4 Hydrogen and Gemini 4 Carbon. Security teams blocked further access and reported no model tampering, insider involvement, or exposure of user, customer, training data, or unreleased next-generation models while law enforcement investigates."
+visual = "In the upper-right diagonal panel, a chunky opened vermilion-orange padlock and severed coiled cable float in front of a dark indigo server rack beside two teal-and-ivory geometric molecular models."
+source_name = "Google Blog"
+source_url = "https://blog.google/innovation-and-ai/technology/safety-security/unauthorized-exfiltration-testing-environment/"
+
+[[story]]
+headline = "Astronauts complete 6.5-hour spacewalk to restore ISS cooling loop"
+summary = "NASA astronaut Anil Menon and Canadian Space Agency astronaut Joshua Kutryk concluded a 6-hour, 27-minute spacewalk outside the International Space Station at 1:33 p.m. EST on December 29—the 289th spacewalk supporting the orbiting outpost. The duo connected four fluid lines to install a spare pump module, restoring cooling Loop B after it went offline on December 21, and stowed the failed unit on an external storage platform."
+visual = "In the tall central diagonal panel, two unmarked white EVA astronauts tether beside the station's lattice truss and vermilion solar arrays, locking four curved fluid coolant hoses into a spare pump module above Earth's curved teal horizon."
+source_name = "NASA"
+source_url = "https://www.nasa.gov/blogs/spacestation/2026/12/29/astronauts-complete-spacewalk-restore-station-cooling-functionality/"
+
+[[story]]
+headline = "Iran warns South Korea over naval expansion near Strait of Hormuz"
+summary = "South Korea's parliament voted 215–14 on December 29 to extend the Cheonghae naval unit through 2027 and expand operations to waters south of Oman, adding a maritime patrol aircraft and unmanned mine-countermeasure gear. Tehran warned Seoul it would be held responsible for the consequences, condemning the move as aiding U.S. belligerency amid the ongoing war threatening an oil chokepoint that supplies 60%–70% of South Korea's crude imports."
+visual = "In the lower-left diagonal panel, a blank brass-and-iron ship's compass oversees a narrow teal strait curving between stark cliffs, where a spherical-tank LNG carrier sails past an escort patrol boat beneath a twin-engine maritime patrol aircraft."
+source_name = "Al Jazeera"
+source_url = "https://www.aljazeera.com/news/2026/12/29/iran-warns-seoul-over-expanding-naval-operations-near-strait-of-hormuz"
+
+[[story]]
+headline = "King Felipe VI nominates Feijóo for PM; Spain sets Jan 12–13 vote"
+summary = "Concluding his post-election consultations on December 29, King Felipe VI formally nominated Popular Party leader Alberto Núñez Feijóo as prime-ministerial candidate, and Congress President Cayetana Álvarez de Toledo scheduled the investiture debate for January 12 and 13, 2027. Feijóo heads into the vote with 186 committed backers—132 PP, 52 Vox, and two PP–UPN coalition seats, clearing the 176-seat majority—though PP and Vox have yet to finalize whether Vox will enter a coalition cabinet, while PSOE confirmed it will vote against."
+visual = "In the lower-right diagonal panel, a resting vermilion-orange bronze lion guards the granite steps, fluted columns, and blank pediment of Madrid's Congreso de los Diputados beside an angled slice of its empty semicircular chamber and wooden rostrum."
+source_name = "El Constitucional"
+source_url = "https://www.elconstitucional.es/en/national/countdown-to-feijoo-arrival-at-moncloa-his-investiture-will-be-on-january-12-and-13-with-the-unknown-of-vox-in-the-future-government_13022_102.html"
