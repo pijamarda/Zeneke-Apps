@@ -1,0 +1,60 @@
+title = "Iran Strikes, EU LNG Ban, Korea Chip Boom, Greece & Olive Oil"
+generated_at = "2027-01-02T07:02:02Z"
+image_model = "Nano Banana 3"
+image_style = "Linocut Print"
+agent_model = "Antigravity"
+image_aspect_ratio = "16:9"
+duration_seconds = 75
+cost_usd_estimated = 0.08
+tokens_estimated = 14000
+image_prompt = """
+Hand-carved linocut relief print editorial montage on stark ivory printmaking paper, depicting five major global and Spanish news stories from January 1, 2027 in a cohesive 16:9 widescreen poster composition. Use bold carved black ink blockwork, expressive visible linoleum gouge chisel texture, dramatic black-and-white negative space, and crisp slanted diagonal ivory paper cuts separating five dynamic interlocking panels. Accent exclusively with three vivid flat spot colors—deep Mediterranean cobalt blue, warm harvest ochre-gold, and bold carmine-crimson—with solid block-printed ink coverage, authentic slight printmaking registration charm, crisp modernist poster contrast, zero airbrushed gradients, zero watercolor washes, and zero muddy shading. Strictly NO text, NO words, NO letters, NO numbers, NO digits, NO percentages, NO currency symbols, NO "15", NO "5%", NO "$", NO "€", NO captions, NO speech bubbles, NO newspaper headlines, NO logos, NO brand marks, NO social media icons, NO flags, NO coats of arms, NO plaques, NO ship hull names, NO container markings, NO clock numerals, NO signatures, and NO watermarks anywhere inside any panel or border—every screen, container side, bottle label, pipe flange, column, building wall, and border must remain 100% blank of writing or numerals.
+
+Panel layout (five slanted trapezoidal panels separated by thick crisp stark-ivory diagonal gutters):
+- Panel 1 (upper-left slanted panel): Symbolic, calm, respectful depiction of renewed military strikes in the Middle East involving Iran and Israel. Against a stark carved black night sky streaked with rhythmic white gouge texture, a peaceful architectural silhouette of a classic Persian pointed-arch mosque pavilion with a deep Mediterranean cobalt-blue bulbous dome and twin slender minarets rises silently along the lower horizon. Two calm diagonal stark-ivory spotlight beams sweep gently upward across the sky from opposite corners, intersecting over a quiet grounded parabolic radar dish silhouette inked in black and warm harvest ochre-gold. In the lower-right foreground corner of this panel stands a vintage mounted civil-defense horn siren on a post inked in bold carmine-crimson emitting three crisp concentric carved ivory sound-wave arcs into the sky. Solemn, dignified, symbolic editorial tone: strictly NO explosions, NO flames, NO smoke plumes, NO missiles hitting buildings, NO weapons firing, NO debris, NO casualties, NO flags, NO text.
+
+- Panel 2 (lower-left slanted panel): Symbolic depiction of the European Union ban on Russian liquefied natural gas imports taking full effect. Dominating the bold foreground in crisp geometric close-up is a massive industrial steel flanged gas pipeline elbow inked in black and stark ivory with a giant circular cast-iron shut-off handwheel valve painted in bold carmine-crimson, halted firmly behind crisp carved white frost crystals and hanging stylized icicles. Rising sharply in the carved deep Mediterranean cobalt-blue and stark ivory background behind the halted valve are two tall minimalist offshore wind turbines with crisp sweeping white blades symbolizing Europe's energy shift, accented by a warm harvest ochre-gold low winter sun disc sitting quietly behind the horizon ridge. Clean industrial printmaking clarity, zero flags, zero text, zero arrows with labels, zero gauge numbers.
+
+- Panel 3 (tall central slanted trapezoidal focal panel spanning top to bottom): Heroic celebration of South Korea's record $1 trillion+ 2026 exports powered by surging AI semiconductor demand. Rising majestically across the upper half like a radiant sun is an oversized circular silicon wafer inked in luminous warm harvest ochre-gold and sharp carved black lines etched with a crisp repeating geometric grid of blank rectangular microchip dies radiating fine angular chisel rays into deep Mediterranean cobalt-blue sky. Below the wafer, anchoring the lower half of the central panel, a sleek monumental container ship prow in stark black and ivory slices diagonally upward through stylized cobalt carved waves, stacked high with neat geometric rectangular shipping containers alternating in carmine-crimson, ochre-gold, and ivory (100% blank smooth sides, zero logos, zero letters), flanked symmetrically by two bold diagonal steel port gantry cranes etched in crisp black ink.
+
+- Panel 4 (upper-right slanted panel): Crisp editorial depiction of Greece enforcing the European Union's first nationwide social media ban for children under 15. Framed on the left by the bold fluted stone shaft and curled spiral Ionic scroll capital of a classical white-and-ivory Greek column against a rich deep Mediterranean cobalt-blue sky and a small rounded whitewashed Aegean rooftop dome in the background, the center foreground features a clean upright minimalist black-bezeled smartphone screen displaying a bold flat carmine-crimson circle crossed cleanly by a single horizontal stark-ivory stop bar (no letters, no numbers, no "15", no social icons). Resting neatly beside the lower edge of the phone sits a small tilted flat verification card square displaying an abstract geometric black-and-ivory checkered mosaic block grid accented with a tiny ochre-gold corner dot (evoking a privacy-preserving QR token without readable data). Strictly zero text, zero digits, zero faces, zero speech bubbles, zero app logos.
+
+- Panel 5 (lower-right slanted panel): Vibrant celebration of China halving olive oil import tariffs to 5%, boosting top supplier Spain. Sweeping gracefully across the warm harvest ochre-gold and stark ivory background are sunlit terraced Andalusian hillside rows studded with rhythmic stylized gnarled black-ink olive tree silhouettes and delicate sprig clusters. Dominating the foreground left stands an elegant tapered tall ceramic oil cruet bottle (100% blank, zero label) inked in deep Mediterranean cobalt-blue and black pouring a glistening smooth arc ribbon of warm harvest ochre-gold olive oil down toward a glossy black-and-cobalt porcelain dipping bowl accented on its rim by a minimalist traditional carmine-crimson wave-scroll band (evoking Spanish-Chinese trade). Framing the lower-right corner is a lush carved cluster of three glossy plump olives (two black, one ochre-gold) attached to crisp pointed lanceolate olive leaves. Zero text, zero percentages, zero flags, zero labels.
+
+Balanced museum-grade modernist linocut relief poster composition, razor-crisp carved blockwork, tactile gouge texture, vibrant cobalt/ochre/crimson flat spot inks on stark ivory paper, unmistakable separation between all five slanted panels via thick stark-ivory diagonal gutters.
+"""
+
+[[story]]
+headline = "U.S. and Israel resume joint strikes on Iran; Tehran fires retaliatory missiles"
+summary = "On January 1 (early January 2 locally), President Donald Trump confirmed renewed U.S. missile, aerial, and drone strikes alongside Israel targeting nuclear sites, air defenses, and leadership figures including Supreme Leader Mojtaba Khamenei, as U.S. Central Command reported dropping a GBU-43 bomb on Farsi Island in the Strait of Hormuz. Iran retaliated with ballistic missiles toward Israel and Gulf states, triggering nationwide air-raid sirens, missile interceptions over Jerusalem, and emergency warnings across the region."
+visual = "In the upper-left slanted panel, two calm ivory searchlight beams cross above a cobalt-domed Persian mosque silhouette and an ochre-gold radar dish beneath a carved dark sky, while a crimson civil-defense horn siren emits concentric sound-wave arcs."
+source_name = "CBS News"
+source_url = "https://www.cbsnews.com/live-updates/us-airstrikes-iran-trump-tehran/"
+
+[[story]]
+headline = "EU ban on Russian liquefied natural gas imports takes full effect"
+summary = "The European Union's ban on Russian liquefied natural gas under long-term contracts entered into force on January 1 under the REPowerEU framework, shutting off Moscow's largest single LNG market—estimated at €11 billion ($11.6 billion) in 2026. EU Energy Commissioner Dan Jørgensen called the cutoff a milestone in ending energy dependence on Russia, though remaining pipeline deliveries to countries such as Hungary and Slovakia face a separate phase-out deadline by November 1."
+visual = "In the lower-left slanted panel, a frosty steel flanged gas pipeline and crimson shut-off handwheel valve dusted with icicles sit before two white offshore wind turbines and a low ochre winter sun disc against a cobalt sky."
+source_name = "Kyiv Independent"
+source_url = "https://kyivindependent.com/russia-loses-largest-lng-market-as-eu-ban-takes-effect/"
+
+[[story]]
+headline = "South Korea's 2026 exports shatter $1 trillion mark on AI chip boom"
+summary = "South Korea's trade ministry reported on January 1 that 2026 exports surged 68% to a record $1.1931 trillion—crossing the $1 trillion threshold for the first time—and delivered a record $404.8 billion trade surplus. December exports jumped 103.3% year-on-year to $141.3 billion, driven by a 258.5% surge in semiconductor shipments to $74.45 billion on relentless global AI infrastructure demand."
+visual = "In the tall central slanted panel, a radiant ochre-gold circular silicon wafer etched with a microchip grid rises above two black port gantry cranes and a container ship loaded with blank crimson, ochre, and ivory containers slicing through cobalt waves."
+source_name = "The Chosun Ilbo"
+source_url = "https://www.chosun.com/english/market-money-en/2027/01/01/BGE3TCJLQBH7JBKVL2VT4I5XDE/"
+
+[[story]]
+headline = "Greece enforces EU's first nationwide social media ban for under-15s"
+summary = "Greece became the first European Union member state to enforce a nationwide ban prohibiting children under 15 from holding social media accounts on January 1, placing age-verification responsibility directly on platforms under threat of Digital Services Act fines up to 6% of global revenue. Families and platforms can verify age privately via the government-run Kids Wallet app, though child psychiatrists cautioned teens could turn to platforms secretly."
+visual = "In the upper-right slanted panel, a fluted Greek Ionic column and whitewashed Aegean chapel dome frame an upright smartphone displaying a flat crimson circle with a white horizontal stop bar beside a black-and-ivory checkered verification square."
+source_name = "PBS News"
+source_url = "https://www.pbs.org/newshour/world/social-media-ban-for-children-under-15-goes-into-effect-in-greece-on-new-years-day"
+
+[[story]]
+headline = "China halves olive oil tariffs to 5%, boosting top supplier Spain"
+summary = "China began applying reduced tariffs on European olive oil—including extra-virgin oil—on January 1, cutting duties from 10% to 5% as part of an October 2026 EU-China trade pact covering roughly €4 billion in European exports. The move especially benefits Spain, which supplies around 77% of China's olive oil imports after shipping 34,400 tonnes between April 2025 and March 2026, roughly 14,000 tonnes more than the previous period."
+visual = "In the lower-right slanted panel, a blank cobalt ceramic cruet pours a smooth ribbon of golden olive oil into a porcelain bowl rimmed with a crimson wave-scroll band, framed by terraced olive-tree hillsides and a foreground sprig of dark and golden olives."
+source_name = "RTVE"
+source_url = "https://www.rtve.es/noticias/20270101/china-reduce-aranceles-aceite-oliva-espanol-2027/17380866.shtml"
